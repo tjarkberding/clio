@@ -10,7 +10,15 @@ def phone(timestamp):
 
 
 def normal(timestamp):
-    return Observation(timestamp)
+    return Observation(
+        timestamp,
+        present=True,
+        head_yaw_degrees=0,
+        phone_visible=False,
+        eyes_closed=False,
+        head_upright=True,
+        gaze_away=False,
+    )
 
 
 class ObservationTest(unittest.TestCase):
@@ -154,6 +162,8 @@ class EscalationTest(unittest.TestCase):
             {"escalation": (20, 10, 40)},
             {"tolerance": 0, "escalation": (0, 1, 2)},
             {"head_turn_threshold_degrees": 181},
+            {"unknown_gap": -1},
+            {"unknown_gap": math.nan},
             {"working_direction_degrees": math.nan},
         ):
             with self.subTest(settings), self.assertRaises(ValueError):
@@ -203,13 +213,6 @@ class ReasonTest(unittest.TestCase):
     def test_known_reason_counts_although_other_values_are_unknown(self):
         self.assertEqual(self.distraction(present=None, phone_visible=True), Reason.PHONE)
 
-    def test_unknown_values_end_a_running_interruption(self):
-        learning = Learning(0)
-        learning.observe(phone(0))
-        learning.observe(Observation(9))
-
-        self.assertEqual(learning.status(20).learning_time, 20)
-
     def test_lowered_head_with_closed_eyes_is_no_distraction(self):
         self.assertIsNone(self.distraction(eyes_closed=True, head_upright=False))
 
@@ -232,6 +235,88 @@ class ReasonTest(unittest.TestCase):
 
     def test_head_turn_does_not_count_without_a_working_direction(self):
         self.assertIsNone(self.distraction(head_yaw_degrees=90))
+
+class UnknownGapTest(unittest.TestCase):
+    def test_short_gaps_do_not_end_a_running_interruption(self):
+        learning = Learning(0)
+        for second in range(61):
+            visible = None if second % 9 == 8 else True
+            learning.observe(Observation(second, phone_visible=visible))
+
+        status = learning.status(60)
+
+        self.assertEqual(status.escalation_level, 3)
+        self.assertEqual(status.learning_time, 0)
+
+    def test_nothing_escalates_while_the_value_is_unknown(self):
+        learning = Learning(0)
+        learning.observe(phone(0))
+        learning.observe(Observation(9))
+
+        status = learning.status(11)
+
+        self.assertEqual(status.interruption_time, 9)
+        self.assertEqual(status.escalation_level, 0)
+        self.assertEqual(status.learning_time, 11)
+
+        resumed = learning.observe(phone(11))
+        self.assertEqual(resumed.escalation_level, 1)
+        self.assertEqual(resumed.learning_time, 0)
+
+    def test_long_gap_ends_the_interruption_where_it_began(self):
+        learning = Learning(0)
+        learning.observe(phone(0))
+        learning.observe(Observation(15))
+
+        status = learning.status(17.001)
+        self.assertEqual(status.escalation_level, 0)
+        self.assertIsNone(status.distraction)
+        self.assertEqual(status.learning_time, 17.001 - 15)
+
+        again = learning.observe(phone(20))
+        self.assertEqual(again.interruption_time, 0)
+        self.assertEqual(again.learning_time, 5)
+
+    def test_clear_observation_after_a_gap_resets_at_once(self):
+        learning = Learning(0)
+        learning.observe(phone(0))
+        learning.observe(Observation(15))
+
+        status = learning.observe(normal(16))
+
+        self.assertEqual(status.escalation_level, 0)
+        self.assertEqual(status.interruption_time, 0)
+        self.assertEqual(status.learning_time, 1)
+
+    def test_only_the_value_behind_the_current_reason_matters(self):
+        facing_zero = Settings(working_direction_degrees=0)
+        for running, unknown, clear in (
+            ({"present": False}, {}, {"present": True}),
+            ({"head_yaw_degrees": 45}, {"present": True}, {"head_yaw_degrees": 0}),
+            ({"phone_visible": True}, {"present": True}, {"phone_visible": False}),
+            ({"eyes_closed": True, "head_upright": True}, {"eyes_closed": True}, {"head_upright": False}),
+            ({"gaze_away": True}, {"present": True}, {"gaze_away": False}),
+        ):
+            for values, interruption_time in ((unknown, 5), (clear, 0)):
+                with self.subTest(running=running, then=values):
+                    learning = Learning(0, facing_zero)
+                    learning.observe(Observation(0, **running))
+                    status = learning.observe(Observation(5, **values))
+                    self.assertEqual(status.interruption_time, interruption_time)
+
+    def test_finish_does_not_count_a_trailing_gap(self):
+        learning = Learning(0)
+        learning.observe(phone(0))
+        learning.observe(Observation(15))
+
+        self.assertEqual(learning.finish(16).learning_time, 1)
+
+    def test_gap_can_be_configured(self):
+        learning = Learning(0, Settings(unknown_gap=5))
+        learning.observe(phone(0))
+        learning.observe(Observation(8))
+
+        self.assertEqual(learning.observe(phone(13)).interruption_time, 13)
 
 
 if __name__ == "__main__":
