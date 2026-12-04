@@ -1,6 +1,11 @@
 import unittest
 
-from eye_tracking_python.gaze import GazeCalibration, TARGETS, is_on_display
+from eye_tracking_python.gaze import (
+    GazeCalibration,
+    TARGETS,
+    is_on_display,
+    screen_relative_direction,
+)
 
 
 class CalibrationTests(unittest.TestCase):
@@ -26,6 +31,13 @@ class CalibrationTests(unittest.TestCase):
     def test_requires_multiple_frames_for_each_target(self) -> None:
         with self.assertRaisesRegex(ValueError, "mindestens zwei"):
             GazeCalibration.fit([[(0.0, 0.0)]] * len(TARGETS))
+
+    def test_screen_direction_follows_calibrated_point(self) -> None:
+        direction = screen_relative_direction((0.9, 0.1), 0.02)
+        self.assertIsNotNone(direction)
+        self.assertAlmostEqual(direction[0], 2**-0.5)
+        self.assertAlmostEqual(direction[1], -(2**-0.5))
+        self.assertIsNone(screen_relative_direction((0.505, 0.5), 0.02))
 
 
 if __name__ == "__main__":

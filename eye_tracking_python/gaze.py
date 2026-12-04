@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 
 import numpy as np
@@ -64,26 +65,11 @@ def is_on_display(point: Point) -> bool:
     return 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
 
 
-def gaze_feature(landmarks: Sequence[object]) -> Point:
-    if len(landmarks) < 478:
-        raise ValueError("Face Landmarker lieferte nicht alle Iris-Landmarks.")
-
-    eye_specs = (
-        (468, 33, 133, 159, 145),
-        (473, 362, 263, 386, 374),
-    )
-    offsets: list[Point] = []
-    for iris_index, corner_a, corner_b, lid_a, lid_b in eye_specs:
-        iris = landmarks[iris_index]
-        first_corner = landmarks[corner_a]
-        second_corner = landmarks[corner_b]
-        eye_width = abs(first_corner.x - second_corner.x)
-        if eye_width <= 1e-6:
-            raise ValueError("Augen-Landmarks sind für die Blickschätzung ungültig.")
-        center_x = (first_corner.x + second_corner.x) / 2
-        center_y = (landmarks[lid_a].y + landmarks[lid_b].y) / 2
-        scale = eye_width / 2
-        offsets.append(((iris.x - center_x) / scale, (iris.y - center_y) / scale))
-
-    average = np.mean(np.asarray(offsets, dtype=np.float64), axis=0)
-    return float(average[0]), float(average[1])
+def screen_relative_direction(
+    screen_point: Point, center_deadzone: float
+) -> Point | None:
+    dx, dy = screen_point[0] - 0.5, screen_point[1] - 0.5
+    length = math.hypot(dx, dy)
+    if length <= center_deadzone:
+        return None
+    return dx / length, dy / length

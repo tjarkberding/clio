@@ -1,0 +1,25 @@
+[camera]
+index = 0
+width = 640
+height = 480
+processing_fps = 15
+
+[inference]
+l2cs_fps = 5
+inference_threads = 2
+l2cs_input_size = 224
+face_crop_padding = 0.15
+
+[models]
+face_landmarker = "../eye_tracking/models/face_landmarker.task"
+l2cs_model = "../eye_tracking/models/l2cs.onnx"
+l2cs_arch = "ResNet50"
+
+[calibration]
+frames_per_target = 8
+
+[display]
+fullscreen = true
+mirror_preview = true
+ray_length_px = 90
+center_deadzone = 0.025
