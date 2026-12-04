@@ -1,0 +1,9 @@
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -23,4 +23,6 @@
+ single_version_override(
+     module_name = "rules_java",
+     version = "7.10.0",
++    patches = ["//eye_tracking:rules_java_jdk_compat.patch"],
++    patch_strip = 1,
+ )

@@ -1,0 +1,9 @@
+--- /dev/null
++++ b/tools/jdk/BUILD.bazel
+@@ -0,0 +1,6 @@
++package(default_visibility = ["//visibility:public"])
++
++alias(
++    name = "bootstrap_runtime_toolchain_type",
++    actual = "@bazel_tools//tools/jdk:bootstrap_runtime_toolchain_type",
++)
