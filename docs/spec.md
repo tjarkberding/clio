@@ -76,7 +76,15 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 - Gute Tests prüfen nur beobachtbares Verhalten: Welche Eingaben ergeben welche Lernzeit und Eskalationsstufe?
 - **Vorgeschlagene Naht (noch zu bestätigen): die Lernlogik.** Tests speisen Beobachtungsfolgen mit simulierter Zeit ein. Abgedeckt: Toleranzschwelle, rückwirkender Abzug, Leiter und Zurücksetzen, Pausen, Abwesenheit, unbekannte Werte, Demo-Modus.
 - Erkennung, Hardware und Dashboard werden von Hand auf dem Pi geprüft. Für die Kopfdrehung helfen wenige aufgezeichnete Beispielpunkte, falls Zeit bleibt.
-- Vorhandene Tests als Vorbild gibt es nicht, das Repo enthält noch keinen Code.
+- Zum Zeitpunkt des Entwurfs gab es noch keinen Code oder vorhandene Tests als Vorbild.
+
+### C++-Grundgerüst
+
+`clio/learning.hpp` enthält den gemeinsamen Beobachtungsdatensatz und die Lernlogik für einen Lernblock. Alle Zeitstempel sind simulierte oder extern gelieferte `std::chrono::milliseconds` auf derselben monotonen Zeitachse. `Learning` beginnt zum angegebenen Zeitpunkt; `observe` übernimmt jeweils den neuen Zustand ab dem Beobachtungszeitpunkt, `status` berechnet den Stand zum abgefragten Zeitpunkt und `finish` beendet den Lernblock. Zwischen Beobachtungen gilt die letzte Beobachtung. Zeitstempel dürfen nicht zurückgehen; eine Statusabfrage verändert den Zustand nicht.
+
+Alle Erkennungswerte sind optional: `std::nullopt` bedeutet unbekannt. Die rohe horizontale Kopfdrehung und die optionale Arbeitsrichtung sind Winkel in Grad; ohne Arbeitsrichtung wird Kopfdrehung nicht als Ablenkung gewertet. Der einstellbare Grenzwert für die kleinste Winkeldifferenz ist standardmäßig 30 Grad und wird nur bei Überschreitung ausgelöst. Nicht endliche Messwerte gelten als unbekannt. Ein erkennbar vorhandener Ablenkungsgrund zählt auch dann, wenn andere Werte unbekannt sind. Solange mindestens ein Grund besteht, läuft dieselbe Unterbrechung weiter, auch wenn sich ihr Anlass ändert. Unterbrechungen ab einschließlich der Toleranzschwelle werden vollständig abgezogen; die Eskalationsstufen gelten jeweils ab einschließlich ihrer Schwelle. Pausen und die Ermittlung der Arbeitsrichtung sind nicht Teil dieses Grundgerüsts.
+
+Ohne Kamera oder Pi bauen und testen: `cmake -S . -B build`, `cmake --build build` und `ctest --test-dir build --output-on-failure`.
 
 ## Out of Scope
 
