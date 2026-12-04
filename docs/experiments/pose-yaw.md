@@ -1,8 +1,7 @@
 # Vorversuch: Kopfdrehwinkel aus den Pose-Ohrpunkten (#17)
 
 Frage: Liefern die 3D-Punkte beider Ohren aus `pose_landmarker` einen brauchbaren
-Kopfdrehwinkel? Der Code in `experiments/pose_yaw/` ist Wegwerfcode am Laptop und
-ändert nichts an der Sprachwahl C++.
+Kopfdrehwinkel? Der Code in `experiments/pose_yaw/` ist Wegwerfcode am Laptop.
 
 ## Messen
 
