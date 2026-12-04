@@ -48,11 +48,12 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 **Plattform**
 - Raspberry Pi 5 (8 GB), Joy-it-Weitwinkelkamera (120°, IMX219), Joy-it-Display 1,8" (SPI, 128×160), Lautsprecher, rote LED, ein Button.
 - Der Companion steht auf dem Schreibtisch mit Sicht auf Gesicht und Oberkörper.
-- Alles in C++ (ADR 0003). Die Erkennung nutzt MediaPipe.
+- Alles in Python (ADR 0004). Die Erkennung nutzt das MediaPipe-Paket (`mediapipe==1.3.0`), die Kamera wird über Picamera2 angebunden.
+- Picamera2 kommt aus den Systempaketen, die übrigen Abhängigkeiten stehen in einer `requirements.txt` und liegen in einer virtuellen Umgebung mit `--system-site-packages`.
 - Bilder bleiben auf dem Pi (ADR 0002). Internet ist sonst erlaubt.
 
 **Module**
-- **Erkennung:** macht aus Kamerabildern Momentbeobachtungen. Sie kennt keine Schwellen und keine Lerneinheit. Teile: Pose (anwesend, rohe Kopfdrehung; die Arbeitsrichtung legt die Lernlogik fest und rechnet relativ dazu), Gesicht und Augen (Lidschluss, Blickrichtung), Objekte (Handy).
+- **Erkennung:** öffnet die Kamera einmal, gibt jedes Bild an alle Erkennungsteile und macht daraus Momentbeobachtungen. Sie kennt keine Schwellen und keine Lerneinheit. Teile: Pose (anwesend, rohe Kopfdrehung; die Arbeitsrichtung legt die Lernlogik fest und rechnet relativ dazu), Gesicht und Augen (Lidschluss, Blickrichtung), Objekte (Handy).
 - **Lernlogik:** nimmt Beobachtungen mit Zeitstempel und Befehle (Start, Ende) entgegen und liefert Phase, laufende Ablenkung mit Anlass, Eskalationsstufe und Lernzeit. Die Zeit wird von außen übergeben.
 - **Ausgabe:** setzt die Eskalationsstufe in Companion-Augen, Ansage und Licht um.
 - **Bedienung:** Button und Dashboard erzeugen dieselben Befehle.
@@ -60,6 +61,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 
 **Vertrag zwischen Erkennung und Lernlogik**
 - Pro Bild: Zeitstempel, Person anwesend, Kopfdrehung, Handy sichtbar, Augen geschlossen, Kopf aufrecht, optional Blick abgewandt.
+- Der Datensatz ist eine gemeinsame Python-Dataclass; unbekannt ist `None`.
 - Nicht beurteilbare Werte werden als unbekannt gemeldet und zählen nach dem Ausschlussprinzip (ADR 0001) nicht als Ablenkung.
 
 **Regeln**
@@ -74,9 +76,9 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 ## Testing Decisions
 
 - Gute Tests prüfen nur beobachtbares Verhalten: Welche Eingaben ergeben welche Lernzeit und Eskalationsstufe?
-- **Vorgeschlagene Naht (noch zu bestätigen): die Lernlogik.** Tests speisen Beobachtungsfolgen mit simulierter Zeit ein. Abgedeckt: Toleranzschwelle, rückwirkender Abzug, Leiter und Zurücksetzen, Pausen, Abwesenheit, unbekannte Werte, Demo-Modus.
+- **Vorgeschlagene Naht (noch zu bestätigen): die Lernlogik.** Tests speisen Beobachtungsfolgen mit simulierter Zeit ein. Abgedeckt: Toleranzschwelle, rückwirkender Abzug, Leiter und Zurücksetzen, Pausen, Abwesenheit, unbekannte Werte, Demo-Modus. Die Tests nutzen `unittest` und laufen auch auf dem Laptop.
 - Erkennung, Hardware und Dashboard werden von Hand auf dem Pi geprüft. Für die Kopfdrehung helfen wenige aufgezeichnete Beispielpunkte, falls Zeit bleibt.
-- Vorhandene Tests als Vorbild gibt es nicht, das Repo enthält noch keinen Code.
+- Als Vorbild dienen die Tests des Pose-Vorversuchs, die noch nicht auf `main` liegen.
 
 ## Out of Scope
 
@@ -94,7 +96,8 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Aufteilung:** Person 1 Eye-Tracking, Person 2 Pose-Tracking, Person 3 Dashboard, Person 4 CAD und Hardware.
 
 **Risiken**
-- MediaPipe in C++ auf dem Pi ist ungeprüft. Vorgeschlagener, nicht vereinbarter Kontrollpunkt: Samstag 10 Uhr ein Gesicht in einem C++-Programm erkennen.
+- MediaPipe zusammen mit Picamera2 auf dem Pi ist ungeprüft (Python- und NumPy-Version). Vorgeschlagener, nicht vereinbarter Kontrollpunkt: Samstag 10 Uhr ein Gesicht im Live-Bild erkennen.
+- Bildrate mit Pose, Gesicht und Objekterkennung in einem Python-Programm ist ungemessen.
 - Kamerakabel für den 22-poligen Anschluss des Pi 5 prüfen.
 - Pi-5-Unterstützung des Displays prüfen.
 - Gesicht im Weitwinkelbild klein: Lidschluss und besonders Blickrichtung sind unsicher.
@@ -102,4 +105,5 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 
 **Offen**
 - Genaue Definition und Abbruchgrenze für die Blickrichtung
-- Spätester Termin für den Druckauftrag des Gehäuses- Verkürzte Zeiten im Demo-Modus
+- Spätester Termin für den Druckauftrag des Gehäuses
+- Verkürzte Zeiten im Demo-Modus

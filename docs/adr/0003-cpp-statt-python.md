@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0004
+---
+
 # C++ statt Python
 
 Wir schreiben den Companion in C++, obwohl MediaPipe für den Raspberry Pi 5 offiziell als fertiges Python-Paket unterstützt wird und die Abgabe am 06.12.2026 ansteht. Die Entscheidung hat das Team getroffen.
