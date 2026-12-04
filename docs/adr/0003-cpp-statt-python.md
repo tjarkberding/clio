@@ -8,5 +8,5 @@ Wir schreiben den Companion in C++, obwohl MediaPipe für den Raspberry Pi 5 off
 
 ## Consequences
 
-- MediaPipe muss für C++ erst nutzbar gemacht werden: entweder über die C-Schnittstelle mit einer fertigen Bibliothek (ob das Python-Paket sie enthält, ist ungeprüft) oder durch einen eigenen Bazel-Build.
+- MediaPipe muss für C++ erst nutzbar gemacht werden. Die ARM64-Version von `mediapipe==1.3.0` enthält `mediapipe/tasks/c/libmediapipe.so` mit der Tasks-C-API, aber ohne Header. Der erste Prototyp verwendet diese Bibliothek und die Header aus dem passenden MediaPipe-Release; ein eigener Bazel-Build bleibt der Ausweichweg. Details und Pi-Prüfschritte stehen in [MediaPipe Face Detection auf dem Raspberry Pi](../mediapipe-pi.md).
 - Die Anbindung der Pi-Kamera ist mehr Handarbeit.

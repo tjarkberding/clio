@@ -94,7 +94,7 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Aufteilung:** Person 1 Eye-Tracking, Person 2 Pose-Tracking, Person 3 Dashboard, Person 4 CAD und Hardware.
 
 **Risiken**
-- MediaPipe in C++ auf dem Pi ist ungeprüft. Vorgeschlagener, nicht vereinbarter Kontrollpunkt: Samstag 10 Uhr ein Gesicht in einem C++-Programm erkennen.
+- Die ARM64-Version von `mediapipe==1.3.0` enthält die Tasks-C-API; der C++-Prototyp und die Live-Kamera auf dem Pi müssen am Kontrollpunkt Samstag, 05.12., 10 Uhr noch geprüft werden. Der Bau- und Prüfweg steht in `docs/mediapipe-pi.md`.
 - Kamerakabel für den 22-poligen Anschluss des Pi 5 prüfen.
 - Pi-5-Unterstützung des Displays prüfen.
 - Gesicht im Weitwinkelbild klein: Lidschluss und besonders Blickrichtung sind unsicher.
