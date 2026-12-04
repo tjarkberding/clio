@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
@@ -14,6 +15,14 @@
 #include "mediapipe/tasks/c/vision/face_detector/face_detector.h"
 
 namespace {
+
+volatile std::sig_atomic_t stop_requested = 0;
+
+void RequestStop(int signal_number) {
+  stop_requested = 1;
+  // A second signal terminates the process if the camera read hangs.
+  std::signal(signal_number, SIG_DFL);
+}
 
 bool CheckStatus(MpStatus status, char* error_message) {
   if (status == kMpOk) {
@@ -97,9 +106,14 @@ int main(int argc, char** argv) {
   const auto start = std::chrono::steady_clock::now();
   int64_t previous_timestamp_ms = -1;
   bool success = true;
-  while (true) {
+  std::signal(SIGINT, RequestStop);
+  std::signal(SIGTERM, RequestStop);
+  while (!stop_requested) {
     cv::Mat frame;
     if (!camera.read(frame)) {
+      if (stop_requested) {
+        break;
+      }
       std::cerr << "Could not read a frame from the camera\n";
       success = false;
       break;
@@ -140,7 +154,8 @@ int main(int argc, char** argv) {
       break;
     }
 
-    std::cout << "\rFaces detected: " << result.detections_count;
+    // Return to the line start and erase it, so no old boxes remain.
+    std::cout << "\r\033[2KFaces detected: " << result.detections_count;
     for (uint32_t i = 0; i < result.detections_count; ++i) {
       const MpRect& box = result.detections[i].bounding_box;
       std::cout << " [" << box.left << ',' << box.top << " - " << box.right
