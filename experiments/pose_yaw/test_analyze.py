@@ -55,6 +55,14 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual(result["down"]["missed"], 1)
         self.assertIsNone(result["down"]["mean"])
 
+    def test_visibility_of_the_worse_ear_is_reported(self):
+        seen = frame("neutral", *FRONTAL) | {"world_right_visibility": "0.2", "world_left_visibility": "0.9"}
+        better = frame("neutral", *FRONTAL) | {"world_right_visibility": "0.8", "world_left_visibility": "0.4"}
+
+        result = analyze([seen, better])
+
+        self.assertAlmostEqual(result["neutral"]["visibility"], 0.3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,8 @@ New-Item -ItemType Directory -Force models
 Invoke-WebRequest https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task -OutFile models/pose_landmarker_full.task
 ```
 
-Messung starten (etwa 2 Minuten, den Anweisungen im Fenster folgen, `q` bricht ab):
+Messung starten (knapp 2 Minuten; den Anweisungen im Fenster folgen, ein Ton
+kündigt jede neue an, `q` bricht ab und behält das bisher Gemessene):
 
 ```powershell
 .venv\Scripts\python experiments/pose_yaw/record.py
@@ -30,19 +31,27 @@ Tests: `.venv\Scripts\python -m unittest discover experiments/pose_yaw`
 ## Rechenweg
 
 Winkel der Ohrachse (rechtes zu linkem Ohr) in der X/Z-Ebene, abzüglich des
-Mittels der neutralen Bilder. Drehung zur eigenen linken Seite ist positiv. Die
+Mittels im Abschnitt `neutral` (steht hier für die Arbeitsrichtung). Drehung zur eigenen linken Seite ist positiv. Die
 Höhe (Y) geht nicht ein. Ausgewertet werden getrennt die World-Landmarks (Meter)
 und die Bild-Landmarks.
 
 ## Ablesen
 
-| Kriterium | Wert in der Tabelle |
-| --- | --- |
-| Deutlicher Ausschlag links und rechts | `Mittel` von `left` und `right`: entgegengesetzte Vorzeichen, weit außerhalb der Streuung |
-| Ruhig beim Senken | `Mittel`, `Min`, `Max` von `down` deutlich kleiner als bei `left`/`right` |
-| Rauschen bei ruhigem Kopf | `Streuung` von `still` |
+Jede Wiederholung hat eine eigene Zeile (`left1`, `left2`, ...); `back1` bis
+`back5` zeigen, ob der Winkel nach einer Bewegung wieder auf null geht. Die
+Grenzen sind vor der Messung festgelegte Vorschläge:
 
-`ohne` zählt Bilder, in denen keine Pose erkannt wurde.
+| Kriterium | Ohrpunkte reichen, wenn |
+| --- | --- |
+| Deutlicher Ausschlag links und rechts | `Mittel` von `left*` mindestens +20 Grad, von `right*` höchstens -20 Grad |
+| Ruhig beim Senken | `Mittel` von `down*` zwischen -10 und +10 Grad, `Min`/`Max` nicht über 20 Grad |
+| Rauschen bei ruhigem Kopf | `Streuung` von `still` höchstens 3 Grad |
+
+Die Rauschschätzung stammt aus einem einzigen frontalen Abschnitt von 10 s, nach
+MediaPipes Glättung im Video-Modus und einschließlich langsamer Kopfbewegungen.
+`ohne` zählt Bilder ohne erkannte Pose. `Ohr-Sicht` ist die mittlere
+`visibility` des schlechter sichtbaren Ohrs; bei niedrigen Werten sind dessen
+Koordinaten nur geschätzt.
 
 ## Ergebnis
 
