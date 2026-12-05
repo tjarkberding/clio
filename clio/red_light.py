@@ -8,12 +8,17 @@ RED_GPIO = 17
 
 
 class RedLight:
-    """Schaltet led (bietet on() und off()) ab der dritten Eskalationsstufe ein."""
+    """Schaltet led (bietet on() und off()) ab der dritten Eskalationsstufe ein.
+
+    Ohne led (None) ist alles ohne Wirkung.
+    """
 
     def __init__(self, led) -> None:
         self._led = led
 
     def update(self, escalation_level: int) -> None:
+        if self._led is None:
+            return
         if escalation_level >= 3:
             self._led.on()
         else:
@@ -21,9 +26,19 @@ class RedLight:
 
 
 @contextmanager
-def open_red_light() -> Iterator[RedLight]:
-    """Das rote Licht an der LED am Pi; beim Verlassen ist sie aus."""
-    from gpiozero import LED  # erst hier, damit alles andere ohne das Paket läuft
+def open_red_light(report=lambda line: print(line, flush=True)) -> Iterator[RedLight]:
+    """Das rote Licht an der LED am Pi; beim Verlassen ist sie aus.
 
-    with LED(RED_GPIO) as led:
+    Lässt sich die LED nicht öffnen (etwa weil ein anderes Programm den Pin
+    hält), wird das gemeldet und alles andere läuft ohne rotes Licht weiter.
+    """
+    try:
+        from gpiozero import LED  # erst hier, damit alles andere ohne das Paket läuft
+
+        led = LED(RED_GPIO)
+    except Exception as error:  # gpiozero und lgpio werfen verschiedene Klassen
+        report(f"Kein rotes Licht: GPIO {RED_GPIO} lässt sich nicht öffnen ({error})")
+        yield RedLight(None)
+        return
+    with led:
         yield RedLight(led)

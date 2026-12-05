@@ -2,3 +2,8 @@
 models/
 __pycache__/
 experiments/pose_yaw/recordings/
+
+.env
+.env.*
+build/
+data/

@@ -1,7 +1,8 @@
 """Lernlogik: aus Beobachtungen werden Lernzeit, Ablenkung und Eskalationsstufe.
 
 Die Lernlogik liest keine Uhr; alle Zeiten kommen von außen, in Sekunden auf
-derselben monotonen Zeitachse. Sie bildet bisher genau einen Lernblock ab.
+derselben monotonen Zeitachse. Dieses Modul bildet einen Lernblock ab, die
+ganze Lerneinheit mit Pausen steht in learning_unit.py.
 """
 
 import math
@@ -36,6 +37,8 @@ class Settings:
     # None: Die Lernlogik misst die Arbeitsrichtung zu Beginn selbst.
     working_direction_degrees: float | None = None
     working_direction_duration: float = 3.0  # Sekunden je Messung
+    block_duration: float = 25 * 60  # Sekunden je Lernblock
+    pause_duration: float = 5 * 60  # Sekunden je Pause
     # Startwert, am Pi mit dem Gesichtsmodell geprüft (#7); am Aufbau nachstellen.
     head_turn_threshold_degrees: float = 20.0
 
@@ -53,8 +56,19 @@ class Settings:
             self.working_direction_degrees
         ):
             raise ValueError("Die Arbeitsrichtung muss eine endliche Zahl sein")
-        if not self.working_direction_duration > 0:  # weist auch NaN ab
+        if not 0 < self.working_direction_duration < math.inf:  # weist auch NaN ab
             raise ValueError("Die Messung der Arbeitsrichtung braucht eine positive Dauer")
+        if not (0 < self.block_duration < math.inf and 0 <= self.pause_duration < math.inf):
+            raise ValueError("Erwartet: Lernblock > 0 s, Pause >= 0 s")
+
+
+@dataclass(frozen=True)
+class Distraction:
+    """Ein Eintrag der Zeitleiste; auch eine Abwesenheit steht so darin."""
+
+    start: float
+    end: float | None  # None: läuft noch
+    reason: Reason  # der Anlass, der am längsten gemeldet wurde
 
 
 @dataclass(frozen=True)
@@ -104,6 +118,9 @@ class Learning:
         self._open: set[Reason] = set()  # erkannt und seither nicht verneint
         self._head_was_turned = False  # bei der letzten bekannten Kopfdrehung
         self._unknown_since: float | None = None  # Beginn der Lücke
+        # Wechsel des erkannten Anlasses in der laufenden Unterbrechung: (ab wann, Anlass).
+        self._reason_changes: list[tuple[float, Reason]] = []
+        self._distractions: list[Distraction] = []  # abgeschlossene
         self._final: Status | None = None
         self._direction = settings.working_direction_degrees
         self._measuring_since = start
@@ -127,6 +144,8 @@ class Learning:
                 self._interrupted_since = now
             self._reason = detected[0]
             self._unknown_since = None
+            if not self._reason_changes or self._reason_changes[-1][1] != self._reason:
+                self._reason_changes.append((now, self._reason))
         elif self._interrupted_since is not None:
             if not self._open:
                 self._end_interruption(self._interruption_end(now))
@@ -149,15 +168,29 @@ class Learning:
             deducted += self._deduction(length)
             if not self._gap_expired(now):
                 duration = length
-        counts = duration > 0 and duration >= self._settings.tolerance
         return Status(
             learning_time=now - self._start - deducted,
-            distraction=self._reason if counts else None,
+            distraction=self._reason if self._counts(duration) else None,
             interruption_time=duration,
             escalation_level=sum(duration >= step for step in self._settings.escalation),
             finished=False,
             working_direction_degrees=self._direction,
         )
+
+    def timeline(self, now: float, ending: bool = False) -> list[Distraction]:
+        """Alle Ablenkungen bis zum Zeitpunkt now, ohne etwas zu verändern.
+
+        ending: so, als endete der Lernblock bei now; nichts läuft dann noch.
+        """
+        if not self._final:
+            self._check_time(now)
+        timeline = list(self._distractions)
+        if self._interrupted_since is not None:
+            end = self._interruption_end(now)
+            if self._counts(end - self._interrupted_since):
+                running = not (ending or self._gap_expired(now))
+                timeline.append(self._distraction(None if running else end, end))
+        return timeline
 
     def finish(self, now: float) -> Status:
         """Beendet den Lernblock und liefert den Endstand."""
@@ -210,10 +243,25 @@ class Learning:
         return self._unknown_since is not None and now - self._unknown_since > self._settings.unknown_gap
 
     def _deduction(self, length: float) -> float:
-        return length if length >= self._settings.tolerance else 0.0
+        return length if self._counts(length) else 0.0
+
+    def _counts(self, length: float) -> bool:
+        """Ob eine so lange Unterbrechung eine Ablenkung oder Abwesenheit ist."""
+        return length > 0 and length >= self._settings.tolerance
+
+    def _distraction(self, end: float | None, until: float) -> Distraction:
+        """Der Eintrag zur laufenden Unterbrechung, die bis until belegt ist."""
+        durations = dict.fromkeys(Reason, 0.0)  # bei Gleichstand gilt die Reihenfolge von Reason
+        ends = [since for since, _ in self._reason_changes[1:]] + [until]
+        for (since, reason), next_change in zip(self._reason_changes, ends):
+            durations[reason] += next_change - since
+        return Distraction(self._interrupted_since, end, max(durations, key=durations.get))
 
     def _end_interruption(self, end: float) -> None:
         self._deducted += self._deduction(end - self._interrupted_since)
+        if self._counts(end - self._interrupted_since):
+            self._distractions.append(self._distraction(end, end))
+        self._reason_changes.clear()
         self._interrupted_since = None
         self._reason = None
         self._open.clear()

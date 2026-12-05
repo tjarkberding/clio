@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from enum import Enum
 from functools import cache
+from math import exp
+from time import monotonic
 
 SIZE = (160, 128)  # Breite, Höhe eines 1,8"-Displays quer
 
@@ -13,10 +15,23 @@ class Mood(Enum):
     CALM = (0, 200, 255)
     ANGRY = (255, 40, 0)
 
+class EyePhase(Enum):
+    CHILL = (136, 223, 101)
+    ATTENTIVE = (255, 203, 54)
+    ANGRY = (243, 71, 74)
+
 
 _BACKGROUND = bytes((0, 0, 0))
+FACE_ART = ("cat", "pixel", "calm")
+_CREAM = bytes((255, 216, 169))
 _CENTER_X = 80
 _CENTER_Y = 64
+_IRIS_RADIUS = 29
+_CLOSE_SECONDS = 0.14
+_OPEN_SECONDS = 0.28
+_IRIS_SECONDS = 0.46
+_CLOSED = 0.18
+_INV_SQRT_2 = 2 ** -0.5
 _HALF_WIDTH = 56
 _HALF_HEIGHT = 50
 _CORNER = 30  # Radius der runden Ecken
@@ -29,30 +44,211 @@ class CompanionEyes:
     """Zeigt die Companion-Augen über show, das je ein RGB-Bild der Größe SIZE
     für das linke und das rechte Display nimmt (von vorn gesehen).
 
-    Ab der ersten Eskalationsstufe sind sie böse, sonst ruhig. Neu gezeichnet
-    wird nur, wenn sich der Ausdruck ändert.
+    Im Dashboard-Modus treibt jedes Kamerabild die Animation weiter.
+    Neu gezeichnet wird nur, wenn sich das sichtbare Bild ändert.
     """
 
-    def __init__(self, show: Callable[[bytes, bytes], None]):
+    def __init__(self, show: Callable[[bytes, bytes], None], *, animated=True, clock=monotonic):
         self._show = show
+        self._animated = animated
+        self._clock = clock
         self._mood: Mood | None = None  # noch nichts gezeigt
+        self._face_art: str | None = None
+        self._presentation: tuple[EyePhase | None, int, int, float, int] | None = None
+        self._phase: EyePhase | None = None
+        self._transition_started: float | None = None
+        self._transition_from: tuple[EyePhase | None, float, int] = (None, 1, _IRIS_RADIUS)
+        self._last_frame: float | None = None
+        self._gaze = (0.0, 0.0)
+
+    def set_face_art(self, face_art: str) -> None:
+        if face_art not in FACE_ART or face_art == self._face_art:
+            return
+        self._face_art = face_art
+        if self._presentation is not None:
+            self._draw_phase(*self._presentation)
+        elif self._mood is not None:
+            self._draw(self._mood)
 
     def update(self, escalation_level: int) -> None:
         mood = Mood.ANGRY if escalation_level > 0 else Mood.CALM
         if mood is not self._mood:
-            # Die Nase liegt zwischen den Displays: rechts vom linken, links vom rechten.
-            self._show(_render(mood, towards_nose=1), _render(mood, towards_nose=-1))
+            self._draw(mood)
             self._mood = mood
+
+    def _draw(self, mood: Mood) -> None:
+        # Die Nase liegt zwischen den Displays: rechts vom linken, links vom rechten.
+        self._show(_render(mood, 1, self._face_art), _render(mood, -1, self._face_art))
+
+    def show_phase(self, phase: EyePhase | None, position=None, *, immediate=False) -> None:
+        now = self._clock()
+        x, y = position if phase is EyePhase.ATTENTIVE and position else (0, 0)
+        target = (20 * max(-1, min(1, x)), 12 * max(-1, min(1, y)))
+        previous = self._presentation[0] if self._presentation else None
+        animate = self._animated and not immediate and phase is not None and previous is not None
+        if not animate:
+            self._transition_started = None
+            self._gaze = target if self._animated else tuple(4 * round(axis / 4) for axis in target)
+        elif self._last_frame is not None:
+            weight = 1 - exp(-(now - self._last_frame) / 0.11)
+            self._gaze = tuple(current + (end - current) * weight for current, end in zip(self._gaze, target))
+            if phase is not self._phase:
+                _, _, _, opening, radius = self._presentation
+                self._transition_from = previous, opening, radius
+                self._transition_started = now
+        self._phase = phase
+        self._last_frame = now
+        visible, opening, radius = self._eye_pose(now)
+        presentation = visible, *(round(axis) for axis in self._gaze), round(opening, 2), radius
+        if presentation != self._presentation:
+            self._draw_phase(*presentation)
+            self._presentation = presentation
+
+    def _eye_pose(self, now: float) -> tuple[EyePhase | None, float, int]:
+        if self._transition_started is None:
+            return self._phase, 1, _IRIS_RADIUS
+        elapsed = now - self._transition_started
+        previous, opening, radius = self._transition_from
+        if elapsed < _CLOSE_SECONDS:
+            return previous, _mix(opening, _CLOSED, elapsed / _CLOSE_SECONDS), radius
+        elapsed -= _CLOSE_SECONDS
+        peak = 0.23
+        if self._phase is EyePhase.ATTENTIVE and elapsed < _IRIS_SECONDS:
+            radius = round(_mix(16, 32, elapsed / peak) if elapsed < peak
+                           else _mix(32, _IRIS_RADIUS, (elapsed - peak) / (_IRIS_SECONDS - peak)))
+        else:
+            radius = _IRIS_RADIUS
+        if elapsed >= (_IRIS_SECONDS if self._phase is EyePhase.ATTENTIVE else _OPEN_SECONDS):
+            self._transition_started = None
+        return self._phase, _mix(_CLOSED, 1, min(1, elapsed / _OPEN_SECONDS)), radius
+
+    def _draw_phase(self, phase: EyePhase | None, x: int, y: int, opening: float, radius: int) -> None:
+        art = self._face_art or "cat"
+        self._show(*(_place_eye(_render_phase(phase, art, side, radius), x, y, opening) for side in (1, -1)))
+
+
+def _mix(start: float, end: float, progress: float) -> float:
+    return start + (end - start) * progress ** 2 * (3 - 2 * progress)
 
 
 @cache
-def _render(mood: Mood, towards_nose: int) -> bytes:
+def _phase_shape(phase: EyePhase | None, art: str, side: int) -> bytes:
     width, height = SIZE
-    color = bytes(mood.value)
+    if phase is None:
+        return _BACKGROUND * (width * height)
+    color = bytes(phase.value)
     return b"".join(
-        color if _is_lit(x - _CENTER_X, y - _CENTER_Y, mood, towards_nose) else _BACKGROUND
+        color if _phase_is_lit(x - _CENTER_X, y - _CENTER_Y, phase, art, side) else _BACKGROUND
+        for y in range(height) for x in range(width)
+    )
+
+
+def _render_phase(phase: EyePhase | None, art: str, side: int, radius: int) -> bytes:
+    if phase is not EyePhase.ATTENTIVE:
+        return _phase_shape(phase, art, side)
+    return _neutral_eye(art, radius)
+
+
+@cache
+def _neutral_eye(art: str, radius: int) -> bytes:
+    pixels = bytearray(_phase_shape(EyePhase.ATTENTIVE, art, 1))
+    for y in range(-radius, radius + 1):
+        row = (_CENTER_Y + y) * SIZE[0] + _CENTER_X
+        for x in range(-radius, radius + 1):
+            if _kit_nova_iris(x, y, radius):
+                offset = 3 * (row + x)
+                pixels[offset : offset + 3] = _BACKGROUND
+    return bytes(pixels)
+
+
+def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
+    if phase is EyePhase.ANGRY:
+        return _angry_eye(x, y, art, side)
+    if phase is EyePhase.CHILL:
+        if art == "cat":
+            return (x / 53) ** 2 + ((y + 10 - (x / 16) ** 2) / 9) ** 2 <= 1
+        if art == "calm":
+            return (x / 46) ** 2 + ((y + 11 - (x / 18) ** 2) / 10) ** 2 <= 1
+        return _art_is_lit(x, y + 3, art, side)
+    if art == "pixel":
+        return _stepped_eye(x, y, 55, 40)
+    width, height = (56, 42) if art == "cat" else (51, 37)
+    return (x / width) ** 2 + (y / height) ** 2 <= 1
+
+
+def _angry_eye(x: int, y: int, art: str, side: int) -> bool:
+    # Das obere Lid fällt zur Nase hin ab. Der schmale Pupillenschlitz bleibt zentriert.
+    if art == "pixel":
+        outline = _stepped_eye(x, y + 7, 51, 35)
+        lid = -29 + 9 * ((side * x + 51) // 25)
+    else:
+        width, height = (54, 38) if art == "cat" else (49, 34)
+        outline = (x / width) ** 2 + ((y + 8) / height) ** 2 <= 1
+        lid = -17 + 0.4 * side * x
+    pupil = (x / 4) ** 2 + ((y - 6) / 13) ** 2 <= 1
+    return outline and y >= lid and not pupil
+
+
+def _stepped_eye(x: int, y: int, width: int, height: int) -> bool:
+    return (abs(x) <= width and abs(y) <= height - 10) or (abs(x) <= width - 12 and abs(y) <= height)
+
+
+def _kit_nova_iris(x: int, y: int, radius: int) -> bool:
+    # Eight teardrops share a center. Match the cap and tangent in kit-nova-iris.svg.
+    if x * x + y * y > radius ** 2:
+        return False
+    major, minor = sorted((abs(x) / radius, abs(y) / radius), reverse=True)
+
+    def petal(along: float, across: float) -> bool:
+        return (along <= 0.75 and across <= along * 0.2582) or (along - 0.8) ** 2 + across ** 2 <= 0.04
+
+    return petal(major, minor) or petal((major + minor) * _INV_SQRT_2, (major - minor) * _INV_SQRT_2)
+
+
+def _place_eye(frame: bytes, x: int, y: int, opening: float) -> bytes:
+    if not (x or y) and opening == 1:
+        return frame
+    width, height = SIZE
+    stride = width * 3
+    padding = _BACKGROUND * abs(x)
+    rows = []
+    for row in range(height):
+        source = _CENTER_Y + round((row - y - _CENTER_Y) / opening)
+        if not 0 <= source < height:
+            rows.append(_BACKGROUND * width)
+        else:
+            pixels = frame[source * stride : (source + 1) * stride]
+            rows.append(padding + pixels[:stride - len(padding)] if x >= 0 else pixels[len(padding):] + padding)
+    return b"".join(rows)
+
+
+@cache
+def _render(mood: Mood, towards_nose: int, face_art: str | None = None) -> bytes:
+    width, height = SIZE
+    if face_art is None:
+        color = bytes(mood.value)
+        lit = lambda x, y: _is_lit(x, y, mood, towards_nose)
+    else:
+        color = bytes(mood.value) if mood is Mood.ANGRY else _CREAM
+        lit = lambda x, y: _art_is_lit(x, y, face_art, towards_nose)
+    return b"".join(
+        color if lit(x - _CENTER_X, y - _CENTER_Y) else _BACKGROUND
         for y in range(height)
         for x in range(width)
+    )
+
+
+def _art_is_lit(dx: int, dy: int, face_art: str, towards_nose: int) -> bool:
+    if face_art == "cat":
+        brow = abs(dx) <= 46 and abs(dy + 22 - 0.28 * towards_nose * dx) <= 4
+        pupil = 0 <= dy <= 39 and abs(dx) <= min(26, 51 - dy)
+        return brow or pupil
+    if face_art == "pixel":
+        outline = (abs(dx) <= 43 and abs(dy) <= 15) or (abs(dx) <= 26 and abs(dy) <= 27)
+        return outline and not (abs(dx) < 7 and abs(dy) < 14)
+    # Obere Hälfte eines elliptischen Rings, wie im Calm-Vorschaubild.
+    return dy <= 14 and (dx / 39) ** 2 + ((dy - 14) / 28) ** 2 <= 1 and (
+        (dx / 32) ** 2 + ((dy - 14) / 21) ** 2 >= 1
     )
 
 

@@ -1,6 +1,7 @@
 import unittest
+from unittest import mock
 
-from clio.red_light import RedLight
+from clio.red_light import RedLight, open_red_light
 
 
 class FakeLed:
@@ -32,6 +33,19 @@ class RedLightTest(unittest.TestCase):
         self.red_light.update(0)
 
         self.assertFalse(self.led.lit)
+
+    def test_a_busy_pin_is_reported_and_does_not_stop_the_companion(self):
+        gpiozero = mock.Mock()
+        gpiozero.LED.side_effect = OSError("GPIO busy")
+        reported = []
+
+        with mock.patch.dict("sys.modules", {"gpiozero": gpiozero}):
+            with open_red_light(report=reported.append) as red_light:
+                red_light.update(3)
+                red_light.update(0)
+
+        self.assertEqual(len(reported), 1)
+        self.assertIn("GPIO busy", reported[0])
 
 
 if __name__ == "__main__":
