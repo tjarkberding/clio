@@ -27,14 +27,27 @@ Die Zeit aller **Lernblöcke** abzüglich **Ablenkung** und **Abwesenheit**. Sie
 _Avoid_: Produktive Zeit, Fokuszeit
 
 **Ablenkung**:
-Ein erkanntes Verhalten während eines **Lernblocks**, das gegen Lernen spricht und länger als eine Toleranzschwelle anhält. Sie zählt dann ab ihrem Beginn; kürzere Unterbrechungen zählen gar nicht. Dazu gehören ein sichtbares Handy (auch wenn es nur daliegt), ein von der **Arbeitsrichtung** weggedrehter Kopf und geschlossene Augen bei aufrechtem Kopf.
+Ein erkanntes Verhalten während eines **Lernblocks**, das gegen Lernen spricht und länger als die **Toleranzschwelle** anhält. Sie zählt dann ab ihrem Beginn; kürzere Unterbrechungen zählen gar nicht. Dazu gehören ein sichtbares Handy (auch wenn es nur daliegt), ein von der **Arbeitsrichtung** weggedrehter Kopf und geschlossene Augen bei aufrechtem Kopf.
 _Avoid_: Unproduktivität
 
 **Arbeitsrichtung**:
 Die Richtung, in die du beim Lernen schaust. Du legst sie zu Beginn jeder **Lerneinheit** fest.
 
 **Abwesenheit**:
-Du bist während eines **Lernblocks** länger als die Toleranzschwelle nicht am Platz. Sie wird wie eine **Ablenkung** gezählt und eskaliert.
+Du bist während eines **Lernblocks** länger als die **Toleranzschwelle** nicht am Platz. Sie wird wie eine **Ablenkung** gezählt und eskaliert.
+
+**Unterbrechung**:
+Die zusammenhängende Zeit während eines **Lernblocks**, in der ein **Anlass** erkannt wird, auch unter der **Toleranzschwelle**. Wechselt der **Anlass**, bleibt es dieselbe Unterbrechung.
+
+**Anlass**:
+Das erkannte Verhalten hinter einer **Unterbrechung**: sichtbares Handy, weggedrehter Kopf, geschlossene Augen, abgewandter Blick oder **Abwesenheit**.
+_Avoid_: Grund, Auslöser
+
+**Toleranzschwelle**:
+Die Dauer, ab der eine **Unterbrechung** als **Ablenkung** oder **Abwesenheit** zählt.
 
 **Eskalationsleiter**:
-Die gestufte Reaktion des **Companion**, die mit der Dauer einer **Ablenkung** deutlicher wird.
+Die gestufte Reaktion des **Companion**, die mit der Dauer einer **Unterbrechung** deutlicher wird.
+
+**Eskalationsstufe**:
+Eine Stufe der **Eskalationsleiter**: böse **Companion-Augen**, dann Ansage, dann rotes Licht. Stufe 0 heißt keine Reaktion.

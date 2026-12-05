@@ -1,6 +1,6 @@
 # Spec: Clio, erste Version (Demo)
 
-Abgabe: 06.12.2026, 12 Uhr. Status: Entwurf, die Testnähte sind noch nicht vom Team bestätigt. Begriffe siehe Glossar, Begründungen siehe ADRs.
+Abgabe: 06.12.2026, 12 Uhr. Status: Entwurf, Stand nach dem Durchstich (05.12.2026). Die Testnaht ist so umgesetzt, aber noch nicht ausdrücklich vom Team bestätigt. Begriffe siehe Glossar, Begründungen siehe ADRs.
 
 ## Problem Statement
 
@@ -46,10 +46,11 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 ## Implementation Decisions
 
 **Plattform**
-- Raspberry Pi 5 (8 GB), Luxonis OAK-D-LITE-AF (USB, 69° horizontal, ADR 0005), Joy-it-Display 1,8" (SPI, 128×160), Lautsprecher, rote LED, ein Button.
+- Raspberry Pi 5 (8 GB), Luxonis OAK-D-LITE-AF (USB, 69° horizontal, ADR 0005), zwei Joy-it-Displays 1,8" (SPI, 128×160, ein Companion-Auge je Display), Lautsprecher, rote LED, ein Button.
+- Die Displays belegen GPIO 8, 10, 11, 18 und 20 bis 25 (Verkabelung in `docs/pi-einrichtung.md`); LED und Button brauchen andere Pins.
 - Der Companion steht auf dem Schreibtisch mit Sicht auf Gesicht und Oberkörper.
 - Alles in Python (ADR 0004). Die Erkennung nutzt das MediaPipe-Paket (`mediapipe==1.3.0`), die Kamera wird über `depthai` angebunden. Sie dient nur als Farbkamera, die Erkennung läuft auf dem Pi.
-- Die Abhängigkeiten einschließlich `depthai` stehen in einer `requirements.txt` und liegen in einer virtuellen Umgebung.
+- Die Abhängigkeiten einschließlich `depthai` stehen in einer `requirements.txt` und liegen in einer virtuellen Umgebung mit `--system-site-packages` (GPIO und SPI für die Displays kommen als Systempakete).
 - Der Pi braucht eine udev-Regel für die Kamera.
 - Bilder bleiben auf dem Pi (ADR 0002). Internet ist sonst erlaubt.
 
@@ -81,9 +82,9 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 ## Testing Decisions
 
 - Gute Tests prüfen nur beobachtbares Verhalten: Welche Eingaben ergeben welche Lernzeit und Eskalationsstufe?
-- **Vorgeschlagene Naht (noch zu bestätigen): die Lernlogik.** Tests speisen Beobachtungsfolgen mit simulierter Zeit ein. Abgedeckt: Toleranzschwelle, rückwirkender Abzug, Leiter und Zurücksetzen, Pausen, Abwesenheit, unbekannte Werte, Demo-Modus. Die Tests nutzen `unittest` und laufen auch auf dem Laptop.
+- **Naht: die Lernlogik** (umgesetzt, vom Team noch nicht ausdrücklich bestätigt). Tests speisen Beobachtungsfolgen mit simulierter Zeit ein. Abgedeckt: Toleranzschwelle, rückwirkender Abzug, Leiter und Zurücksetzen, Pausen, Abwesenheit, unbekannte Werte, Demo-Modus. Die Tests nutzen `unittest` und laufen auch auf dem Laptop.
 - Erkennung, Hardware und Dashboard werden von Hand auf dem Pi geprüft. Für die Kopfdrehung helfen wenige aufgezeichnete Beispielpunkte, falls Zeit bleibt.
-- Als Vorbild dienen die Tests des Pose-Vorversuchs, die noch nicht auf `main` liegen.
+- Als Vorbild dienen die Tests in `tests/`, besonders `tests/test_learning.py`.
 
 ## Out of Scope
 
@@ -101,17 +102,18 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Aufteilung:** Person 1 Eye-Tracking, Person 2 Pose-Tracking, Person 3 Dashboard, Person 4 CAD und Hardware.
 
 **Risiken**
-- MediaPipe zusammen mit `depthai` auf dem Pi ist ungeprüft (Python- und NumPy-Version). Vorgeschlagener, nicht vereinbarter Kontrollpunkt: Samstag 10 Uhr ein Gesicht im Live-Bild erkennen.
-- Bildrate mit Pose, Gesicht und Objekterkennung in einem Python-Programm ist ungemessen.
+- Pose und Gesicht zusammen schaffen 15 Bilder/s, so viel wie die Kamera liefert (Pi, 05.12.2026). Mit der Objekterkennung fürs Handy ist die Bildrate ungemessen; notfalls das Handy nur auf jedem n-ten Bild suchen.
 - Stromversorgung der Kamera über USB prüfen (Netzteil des Pi, notfalls Y-Adapter oder aktiver USB-3-Hub).
-- USB-3-Kabel (USB-C) für die Kamera prüfen.
-- Pi-5-Unterstützung des Displays prüfen.
+- USB-3-Kabel (USB-C) für die Kamera prüfen: Bisher lief sie nur mit USB 2.
+- Der Pi 5 hat keine Klinkenbuchse: Der Lautsprecher braucht USB, Bluetooth, HDMI oder einen I2S-DAC.
+- Ohne `dtoverlay=spi1-1cs` in `/boot/firmware/config.txt` braucht das rechte Display etwa 6 s je Bild und hält dabei alles an.
+- Wird keine Pose erkannt, gilt die Person als abwesend, nicht als unbekannt. Beim tiefen Beugen stand am Pi einmal etwa 4 s `anwesend: nein`.
 - Handy auf dem Tisch oder zurückgelehnte Person können außerhalb des Bildes liegen: am echten Platz prüfen.
 - Lidschluss und besonders Blickrichtung sind unsicher.
 - Der Autofokus kann während der Erkennung nachregeln; notfalls fest einstellen.
 - Die Kopfdrehung kommt aus der Kopflage des Gesichtsmodells, weil die Pose-Ohrpunkte auf dem Pi versagt haben. Bei sehr weit gedrehtem Kopf wird kein Gesicht erkannt; die Drehung ist dann unbekannt und zählt nur nach ADR 0006 weiter als weggedreht.
 
 **Offen**
-- Genaue Definition und Abbruchgrenze für die Blickrichtung
+- Blickrichtung nur, falls nach dem Lidschluss Zeit bleibt; sonst bleibt „Blick abgewandt“ unbekannt
 - Spätester Termin für den Druckauftrag des Gehäuses
 - Verkürzte Zeiten im Demo-Modus

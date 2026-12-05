@@ -10,3 +10,7 @@ Als Kamera nutzen wir die Luxonis OAK-D-LITE-AF statt der Joy-it-Weitwinkelkamer
 - Der horizontale Bildwinkel sinkt auf 69° (vertikal 54°). Das Gesicht wird größer abgebildet, ein Handy auf dem Tisch kann aber außerhalb des Bildes liegen.
 - Die Kamera läuft auch am Laptop, die Erkennung lässt sich also ohne Pi entwickeln.
 - Neuronale Netze auf der Kamera und die Tiefenmessung nutzen wir vorerst nicht. Reicht die Bildrate nicht, ist die Handy-Erkennung auf der Kamera eine Möglichkeit; ADR 0002 müsste dann angepasst werden.
+
+## Nachtrag
+
+`--system-site-packages` wird seit den Displays (#6) doch gebraucht, für die Systempakete `python3-rpi-lgpio` und `python3-spidev`; siehe `docs/pi-einrichtung.md`. Für die Kamera bleibt es entbehrlich.
