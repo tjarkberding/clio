@@ -75,6 +75,30 @@ Beide Modelle zusammen: 15 Bilder/s, Pose 27 ms, Gesicht 17 ms je Bild.
 
 Die Kamera steht auf unserem Aufbau auf dem Kopf; `clio/camera.py` dreht das Bild (`UPSIDE_DOWN`). Steht sie aufrecht, dort auf `False` setzen.
 
+## Display mit den Companion-Augen
+
+Joy-it RB-TFT1.8 (ST7735R, 128×160), Verkabelung laut Joy-it-Anleitung:
+
+| Display | Pi |
+| --- | --- |
+| VCC | 3,3 V (nicht 5 V) |
+| GND | GND |
+| SCL | GPIO 11 (SCLK) |
+| SDA | GPIO 10 (MOSI) |
+| RS/DC | GPIO 25 |
+| RES | GPIO 24 |
+| CS | GPIO 8 (CE0) |
+
+SPI muss eingeschaltet sein (`sudo raspi-config`, *Interface Options* → *SPI*). Die Pakete stehen in `requirements.txt` (Schritt 2).
+
+Probe ohne Kamera, mit simulierter Ablenkung:
+
+```bash
+.venv/bin/python -m clio.simulation
+```
+
+Die Companion-Augen sind ruhig (blau), nach 15 s böse (rot) und nach 20 s wieder ruhig. Nach 25 s endet das Programm, das Display wird dunkel. Erscheinen Rot und Blau vertauscht oder ist das Bild verschoben, in `clio/display.py` bei `st7735` `bgr=True` beziehungsweise `h_offset` und `v_offset` setzen.
+
 ## Wenn es nicht geht
 
 - **Die Kamera lässt sich nicht öffnen:** Es kann nur ein Programm gleichzeitig sie verwenden. Prüfen mit `ps aux | grep python` und mit den anderen absprechen. Läuft auf unserem Pi der Dienst `oak-live` (Live-Ansicht, nicht Teil des Repos), belegt er die Kamera: `systemctl --user stop oak-live`, hinterher `systemctl --user start oak-live`.
