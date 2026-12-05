@@ -231,23 +231,24 @@ python3 -m zipfile -e vosk-model-small-en-us-0.15.zip .
 rm vosk-model-small-en-us-0.15.zip
 ```
 
-Damit hört `scripts/clio.sh start` zu und meldet `Clio hört auf „Hey Clio“.`; `CLIO_WAKE_WORD=0` davor schaltet es ab. Ohne API-Key passiert nach dem Weckwort nichts, außer dass `scripts/clio.sh logs` `Clio heard “Hey Clio”.` zeigt.
+Modell und Pakete liegen auf unserem Pi schon (05.12.2026). Damit hört `scripts/clio.sh start` zu und meldet `Clio hört auf „Hey Clio“.`; `CLIO_WAKE_WORD=0` davor schaltet es ab. Ohne API-Key passiert nach dem Weckwort nichts, außer dass `scripts/clio.sh logs` `Clio heard “Hey Clio”.` zeigt.
 
 Für Antworten fehlt noch die Anbindung von ElevenLabs. Den API-Key (Zugriff auf die Realtime API) selbst eintragen, er gehört nicht ins Repo:
 
 ```bash
 mkdir -p ~/.config/clio
-(umask 077; read -rsp 'ElevenLabs API key: ' key; printf '%s
-' "$key" > ~/.config/clio/elevenlabs-key)
+(umask 077; read -rsp 'ElevenLabs API key: ' key; printf '%s\n' "$key" > ~/.config/clio/elevenlabs-key)
 ```
 
 Danach Clio neu starten. Alle im Team nutzen denselben Benutzer, also auch denselben Key.
 
 Solange das Mikrofon offen ist, läuft die Bose im Telefonmodus (mSBC, mono). Vor einer Ansage oder Antwort schließt Clio es und wartet 2,5 s: Am 05.12.2026 war die Box 2 s nach dem Schließen wieder im normalen Wiedergabemodus, und nach dem Öffnen kam nach 0,85 s Signal.
 
-Hörtest am selben Tag mit `experiments/wake_word_test.py`: 8 von 10 „Hey Clio“ erkannt, keine Fehlauslösung in 60 s Reden. Ein früherer Lauf mit deutlich leiserem Ton erkannte 0 von 10, die Ursache ist offen.
+Hörtest am selben Tag mit `experiments/wake_word_test.py`: 8 von 10 „Hey Clio“ erkannt, keine Fehlauslösung in 60 s Reden. Ein früherer Lauf mit deutlich leiserem Ton erkannte 0 von 10, die Ursache ist offen. Im laufenden Clio wurde „Hey Clio“ am 05.12.2026 am Pi erkannt, ohne mitgeschriebene Messwerte.
 
 ## Wenn es nicht geht
+
+- **„Hey Clio“ erscheint nicht im Log:** Ist die Bose [verbunden](#ansage-über-bluetooth), Clio im Dashboard aktiv und *Silent mode* aus? Nur dann ist das Mikrofon offen.
 
 - **Die Kamera lässt sich nicht öffnen:** Es kann nur ein Programm gleichzeitig sie verwenden. Prüfen mit `ps aux | grep python` und mit den anderen absprechen. Läuft auf unserem Pi der Dienst `oak-live` (Live-Ansicht, nicht Teil des Repos), belegt er die Kamera: `systemctl --user stop oak-live`, hinterher `systemctl --user start oak-live`.
 - **`USB: HIGH` statt `USB: SUPER`:** Die Kamera läuft nur mit USB 2. Kabel und Port prüfen.

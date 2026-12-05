@@ -10,7 +10,7 @@ So startest du den Companion samt Dashboard auf dem Pi. Alle Befehle laufen in P
 - Tailscale läuft auf dem Laptop. Ohne Tailscale: [LAN-Kabel](pi-zugang.md#ohne-tailscale-lan-kabel), dann `clio@clio.local` statt der Adresse.
 - Im Team absprechen: Die Kamera kann nur ein Programm gleichzeitig verwenden.
 - Bluetooth-Lautsprecher einschalten, am Strom lassen und [verbinden](pi-einrichtung.md#ansage-über-bluetooth).
-- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio): einmal Vosk und das Modell einrichten. Clio hört dann dauerhaft zu.
+- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio): einmal Vosk und das Modell einrichten (auf unserem Pi erledigt). Clio hört dann dauerhaft zu, auch ohne laufenden Timer; Antworten gibt es noch nicht. Dem Team sagen, dass ein Mikrofon läuft.
 
 ## 1. Starten
 
@@ -22,7 +22,7 @@ ssh -i $env:USERPROFILE\.ssh\clio_pi -o IdentitiesOnly=yes clio@100.118.14.120 "
 
 Zum Lernen mit normalen Zeiten dasselbe ohne `--demo`.
 
-Erwartet: `Clio läuft aus /home/clio/clio, Dashboard auf Port 8080.` Die Programme laufen weiter, auch wenn du dich abmeldest. **Nach einem Neustart des Pi musst du erneut starten.**
+Erwartet: `Clio läuft aus /home/clio/clio, Dashboard auf Port 8080.` Mit [eingerichtetem Weckwort](pi-einrichtung.md#fragen-mit-hey-clio) folgt `Clio hört auf „Hey Clio“.`, sonst `Ohne Weckwort.` Die Programme laufen weiter, auch wenn du dich abmeldest. **Nach einem Neustart des Pi musst du erneut starten.**
 
 ## 2. Dashboard öffnen
 
@@ -43,6 +43,8 @@ Im Dashboard **Start focus** drücken und dabei 3 Sekunden in die Arbeitsrichtun
 | rotes Licht | 40 s | 20 s |
 
 Länge von Lernblock und Pause stellst du im Dashboard unter *Pomodoro* ein, auch bei `--demo`.
+
+Wer „Hey Clio“ sagt, sieht in den [Konsolenausgaben](#wenn-es-nicht-geht) `Clio heard “Hey Clio”.`; sonst passiert noch nichts.
 
 ## 4. Beenden
 
@@ -85,4 +87,5 @@ ssh -i $env:USERPROFILE\.ssh\clio_pi -o IdentitiesOnly=yes clio@100.118.14.120 "
 | `Address already in use` bei Schritt 2 | Die Weiterleitung läuft schon in einem anderen Fenster. |
 | `Pi disconnected` | Der Companion läuft nicht: `logs` ansehen. Oft belegt ein anderes Programm die Kamera, siehe [pi-einrichtung.md](pi-einrichtung.md#wenn-es-nicht-geht). |
 | Keine Ansage | Lautsprecher nicht [verbunden](pi-einrichtung.md#ansage-über-bluetooth), oder im Dashboard ist *Silent mode* an. |
+| „Hey Clio“ wird nicht erkannt | Lautsprecher nicht verbunden, *Silent mode* an oder Clio deaktiviert: Dann ist das Mikrofon zu. |
 | Kein rotes Licht | `logs` ansehen: Hält ein anderes Programm den Pin, siehe [pi-einrichtung.md](pi-einrichtung.md#rotes-licht). |

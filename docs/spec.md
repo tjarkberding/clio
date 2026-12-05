@@ -80,6 +80,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 - Handy: Gesucht wird nur auf jedem n-ten Bild (Startwert 5, einstellbar); ein Fund gilt bis zur nächsten Suche. Weil die Objekterkennung ein liegendes Handy nicht jedes Mal findet, ist es bis 2 s nach dem letzten Fund (Startwert) unbekannt statt verneint, es gilt also die Regel für kurze Lücken. Nach dem Wegnehmen werden die Companion-Augen deshalb erst nach etwa 2 s ruhig; diese Zeit wird nicht abgezogen.
 - Arbeitsrichtung: Median der Kopfdrehung aus den ersten 3 s nach dem Start (einstellbar), gültig für die ganze Lerneinheit; kam im Lernblock keine zustande, wird im nächsten neu gemessen. War die Kopfdrehung dabei in weniger als der Hälfte der Beobachtungen oder weniger als fünfmal bekannt, beginnt die Messung von vorn. Solange gemessen wird, zählt Kopfdrehung nicht, alles andere schon.
 - Ansagen sind vorab mit ElevenLabs erzeugte Audiodateien.
+- Das Mikrofon des Bluetooth-Lautsprechers hört auf das Weckwort „Hey Clio“; es ersetzt Push-to-Talk (ADR 0007). Antworten über ElevenLabs sind noch nicht angeschlossen.
 - Es werden keine Daten über mehrere Tage benötigt.
 
 **Reihenfolge der Erkennung**
