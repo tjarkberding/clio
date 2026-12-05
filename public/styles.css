@@ -170,6 +170,12 @@ progress::-moz-progress-bar { background: var(--dark); border-radius: 4px; }
   clip-path: none; background: var(--eye); rotate: 0deg;
 }
 .face:is([data-eye-phase="satisfied"], [data-eye-phase="complete"]) i::after { display: none; }
+.face[data-eye-phase="heart"] { --eye: #ff69b4; }
+.face[data-eye-phase="heart"][data-face] i::before {
+  width: 62%; height: 70%; margin: 0; border: 0; border-radius: 0; rotate: 0deg; background: var(--eye);
+  clip-path: polygon(50% 18%, 62% 3%, 80% 0, 94% 10%, 100% 30%, 92% 55%, 50% 100%, 8% 55%, 0 30%, 6% 10%, 20% 0, 38% 3%);
+}
+.face[data-eye-phase="heart"] i::after { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .face[data-face][data-active="on"] i::before,
   .face[data-face][data-active="on"] i::after {

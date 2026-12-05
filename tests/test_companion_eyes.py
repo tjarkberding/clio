@@ -7,6 +7,10 @@ from tests.frames import shown_frames
 BLACK = b"\0\0\0"
 
 
+def colors_of(frame):
+    return {tuple(frame[i : i + 3]) for i in range(0, len(frame), 3)}
+
+
 def is_lit(frame, x, y):
     start = 3 * (y * SIZE[0] + x)
     return frame[start : start + 3] != BLACK
@@ -223,6 +227,23 @@ class CompanionEyesTest(unittest.TestCase):
 
         self.assertEqual(len(shown), 3)
 
+
+    def test_joy_shows_pink_hearts_until_it_ends_but_anger_wins(self):
+        shown = []
+        eyes = CompanionEyes(lambda left, right: shown.append((left, right)))
+        eyes.update(0)
+        calm = shown[-1]
+        eyes.update(0, joyful=True)
+        for frame in shown[-1]:
+            self.assertEqual(colors_of(frame), {(0, 0, 0), (255, 105, 180)})
+            self.assertTrue(is_lit(frame, 80, 70))
+            self.assertFalse(is_lit(frame, 80, 26))  # die Kerbe oben in der Mitte
+            self.assertTrue(is_lit(frame, 58, 26))
+            self.assertTrue(is_lit(frame, 102, 26))
+        eyes.update(0)
+        self.assertEqual(shown[-1], calm)
+        eyes.update(1, joyful=True)
+        self.assertNotIn((255, 105, 180), colors_of(shown[-1][0]))
 
 if __name__ == "__main__":
     unittest.main()

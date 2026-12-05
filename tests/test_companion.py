@@ -25,10 +25,10 @@ class Scene:
         self.status = None
         self.was_angry = False
 
-    def play(self, seconds, yaw, present=True, lids=None, lowered=None, phone=None):
+    def play(self, seconds, yaw, present=True, lids=None, lowered=None, phone=None, heart=None):
         for _ in range(round(seconds * FPS)):
             self.status = self.companion.frame(
-                self.frames / FPS, present, yaw, lids, lowered, phone
+                self.frames / FPS, present, yaw, lids, lowered, phone, heart
             )
             self.was_angry = self.was_angry or self.companion_eyes.angry
             self.frames += 1
@@ -293,6 +293,52 @@ class CompanionTest(unittest.TestCase):
 
         self.assertFalse(self.scene.was_angry)
         self.assertEqual(self.scene.status.interruption_time, 0)
+
+
+class HeartTest(unittest.TestCase):
+    def setUp(self):
+        self.scene = Scene()
+        self.scene.play(4, DESK)
+
+    def test_a_held_heart_pleases_the_companion(self):
+        self.scene.play(1.5, DESK, heart=True)
+
+        self.assertTrue(self.scene.companion_eyes.joyful)
+        self.scene.play(4, DESK, heart=False)
+        self.assertFalse(self.scene.companion_eyes.joyful)
+
+    def test_no_new_interruption_begins_while_the_heart_is_shown(self):
+        # Die Hände verdecken das Gesicht; die Person scheint weg zu sein.
+        self.scene.play(20, None, present=False, heart=True)
+
+        self.assertEqual(self.scene.status.interruption_time, 0)
+        self.assertAlmostEqual(self.scene.status.learning_time, self.scene.status.block_time)
+
+    def test_a_short_interruption_does_not_stop_the_joy(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(1.5, AWAY, heart=True)
+
+        self.assertTrue(self.scene.companion_eyes.joyful)
+        self.assertGreater(self.scene.status.interruption_time, 2)
+
+    def test_the_heart_does_nothing_once_the_tolerance_is_exceeded(self):
+        self.scene.play(12, AWAY)
+        self.scene.play(2, AWAY, heart=True)
+
+        self.assertFalse(self.scene.companion_eyes.joyful)
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_the_heart_also_works_in_the_pause_but_not_after_the_end(self):
+        scene = Scene(Settings(block_duration=10, pause_duration=100))
+        scene.play(12, DESK)
+        scene.play(1.5, DESK, heart=True)
+        self.assertEqual(scene.status.phase, Phase.PAUSE)
+        self.assertTrue(scene.companion_eyes.joyful)
+
+        scene = Scene()
+        scene.companion.command(Command.END, 0.0)
+        scene.play(2, DESK, heart=True)
+        self.assertFalse(scene.companion_eyes.joyful)
 
 
 if __name__ == "__main__":

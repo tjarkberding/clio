@@ -8,7 +8,7 @@ const phaseNames = { focus: 'Focus block', break: 'Short break', longBreak: 'Lon
 const eyePhaseNames = {
   booting: 'Waking up', chill: 'Chill', attentive: 'Focused', away: 'Looking away',
   angry: 'Angry', angry_away: 'Angry · Looking away', satisfied: 'Satisfied', complete: 'Focus complete',
-  desk_away: 'Away from desk', desk_angry: 'Angry · Away from desk',
+  desk_away: 'Away from desk', desk_angry: 'Angry · Away from desk', heart: 'Heart',
 };
 const deskEyeArt = { desk_away: 'away', desk_angry: 'angry_away' };
 // The eye states a visitor can flip through. `matches` lists the live states a chip stands for.

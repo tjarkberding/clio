@@ -14,6 +14,7 @@ class Mood(Enum):
 
     CALM = (0, 200, 255)
     ANGRY = (255, 40, 0)
+    HEART = (255, 105, 180)
 
 class EyePhase(Enum):
     BOOTING = "booting"
@@ -26,6 +27,7 @@ class EyePhase(Enum):
     DESK_ANGRY = "desk_angry"
     SATISFIED = "satisfied"
     COMPLETE = "complete"
+    HEART = "heart"
 
     @property
     def color(self) -> bytes:
@@ -33,6 +35,8 @@ class EyePhase(Enum):
             return bytes((255, 203, 54))
         if self in (EyePhase.ANGRY, EyePhase.ANGRY_AWAY, EyePhase.DESK_ANGRY):
             return bytes((243, 71, 74))
+        if self is EyePhase.HEART:
+            return bytes(Mood.HEART.value)
         return bytes((136, 223, 101))
 
 
@@ -99,8 +103,8 @@ class CompanionEyes:
         elif self._mood is not None:
             self._draw(self._mood)
 
-    def update(self, escalation_level: int) -> None:
-        mood = Mood.ANGRY if escalation_level > 0 else Mood.CALM
+    def update(self, escalation_level: int, joyful: bool = False) -> None:
+        mood = Mood.ANGRY if escalation_level > 0 else Mood.HEART if joyful else Mood.CALM
         if mood is not self._mood:
             self._draw(mood)
             self._mood = mood
@@ -226,6 +230,8 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
             row, col = (y + 6) // 3, (x + 13) // 3
             pupil = 0 <= row < len(_QUESTION_MARK) and 0 <= col < 9 and _QUESTION_MARK[row][col] == "#"
         return not pupil and _angry_eye(x, y, art, side)
+    if phase is EyePhase.HEART:
+        return _heart_is_lit(x, y)
     if phase is EyePhase.CHILL:
         if art == "cat":
             return (x / 53) ** 2 + ((y + 10 - (x / 16) ** 2) / 9) ** 2 <= 1
@@ -292,7 +298,10 @@ def _place_eye(frame: bytes, x: int, y: int, opening: float) -> bytes:
 @cache
 def _render(mood: Mood, towards_nose: int, face_art: str | None = None) -> bytes:
     width, height = SIZE
-    if face_art is None:
+    if mood is Mood.HEART:
+        color = bytes(mood.value)
+        lit = _heart_is_lit
+    elif face_art is None:
         color = bytes(mood.value)
         lit = lambda x, y: _is_lit(x, y, mood, towards_nose)
     else:
@@ -303,6 +312,12 @@ def _render(mood: Mood, towards_nose: int, face_art: str | None = None) -> bytes
         for y in range(height)
         for x in range(width)
     )
+
+
+def _heart_is_lit(dx: int, dy: int) -> bool:
+    # Herzkurve (x² + y² − 1)³ ≤ x²y³, y nach oben; für alle Gesichter dieselbe.
+    x, y = dx / 44, (6 - dy) / 40
+    return (x * x + y * y - 1) ** 3 <= x * x * y ** 3
 
 
 def _art_is_lit(dx: int, dy: int, face_art: str, towards_nose: int) -> bool:

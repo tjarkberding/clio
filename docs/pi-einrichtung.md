@@ -109,6 +109,31 @@ Mit ADR 0006 (zwei der letzten fünf Bilder), Arbeitsrichtung -20 Grad, eine Per
 
 Abwesenheit (#8), am 05.12.2026 am Pi geprüft, Ergebnis ohne mitgeschriebene Konsolenausgabe: Weggehen zählte nach 10 s als Abwesenheit und wurde ab Beginn abgezogen, die Rückkehr machte die Companion-Augen wieder ruhig, tiefes Beugen löste keine Abwesenheit aus.
 
+## Herz-Geste
+
+Einmalig das Hand-Modell laden (etwa 7,8 MB). Ohne das Modell läuft Clio wie bisher, nur ohne die Geste.
+
+```bash
+curl -L --fail -o models/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task
+```
+
+Am Platz prüfen:
+
+```bash
+.venv/bin/python -m clio.hands
+```
+
+Etwa jede Sekunde erscheinen Bilder mit Herz, Bildrate, Rechenzeit, Zahl der Hände und bei zwei Händen die Maße. Die Schwellen stehen in `clio/heart_gesture.py`.
+
+Im Betrieb (`python -m clio`) werden die Companion-Augen zu Herzen, wenn das Herz etwa 1 s gehalten wird. Gesucht wird nur, wenn die Pose beide Handgelenke sieht, und dann auf jedem 3. Bild (`--hand-every` ändert das).
+
+Noch nicht am Pi geprüft:
+
+- Erkennung aus dem Lernabstand mit der OAK-D
+- Bildrate zusammen mit Pose, Gesicht und Handysuche
+- ob die Pose die Handgelenke beim Herz zuverlässig sieht
+- Fehlauslösungen über längeres Arbeiten
+
 ## Kopfdrehung
 
 `clio.face` gibt die rohe Kopfdrehung mit aus: 0 zur Kamera, zur eigenen linken Seite positiv, geglättet mit dem Median der letzten 0,5 s. Ohne erkanntes Gesicht ist sie unbekannt.
