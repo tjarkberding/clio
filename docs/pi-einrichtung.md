@@ -61,7 +61,7 @@ Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2)
 
 ## 6. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
 
-Braucht beide Modelle aus Schritt 3 und 5 und die [Displays](#displays-mit-den-companion-augen).
+Braucht beide Modelle aus Schritt 3 und 5, die [Displays](#displays-mit-den-companion-augen), das [rote Licht](#rotes-licht) und für die Ansage den [Bluetooth-Lautsprecher](#ansage-über-bluetooth).
 
 ```bash
 .venv/bin/python -m clio
@@ -126,6 +126,50 @@ Probe ohne Kamera, mit simulierter Ablenkung:
 ```
 
 Die Companion-Augen sind ruhig (blau), nach 15 s böse (rot) und nach 20 s wieder ruhig. Nach 25 s endet das Programm. Das Display wird beim Programmende dunkel. Erscheinen Rot und Blau vertauscht oder ist das Bild verschoben, in `clio/display.py` bei `st7735` `bgr=True` beziehungsweise `h_offset` und `v_offset` setzen.
+
+## Rotes Licht
+
+Eine RGB-LED mit gemeinsamer Masse: Rot an GPIO 17, Grün an GPIO 27, Blau an GPIO 5. Clio nutzt nur Rot (`clio/red_light.py`); es leuchtet ab 40 s Ablenkung. Die Belegung stammt aus dem Testskript `~/oak/buzz_led.py` auf unserem Pi; mit `clio` ist sie noch nicht am Pi geprüft.
+
+## Ansage über Bluetooth
+
+Die Ansage kommt nach 20 s Ablenkung aus einem Bluetooth-Lautsprecher. Abgespielt wird mit `aplay` über [BlueALSA](https://github.com/arkq/bluez-alsa); ein Desktop oder eine Anmeldung ist dafür nicht nötig. Noch nicht am Pi geprüft.
+
+Pakete (einmal pro Pi):
+
+```bash
+sudo apt install bluez-alsa-utils libasound2-plugin-bluez
+```
+
+Lautsprecher koppeln (einmal je Lautsprecher): In den Kopplungsmodus versetzen, dann `bluetoothctl` starten und dort nacheinander eingeben. `XX:XX:XX:XX:XX:XX` ist die Adresse, die beim Suchen neben dem Namen erscheint.
+
+```text
+power on
+agent on
+scan on
+pair XX:XX:XX:XX:XX:XX
+trust XX:XX:XX:XX:XX:XX
+connect XX:XX:XX:XX:XX:XX
+scan off
+quit
+```
+
+Nach einem Neustart oder Ausschalten genügt meist `bluetoothctl connect XX:XX:XX:XX:XX:XX`. Probe ohne Kamera:
+
+```bash
+aplay -D bluealsa clio/announcements/ansage-1.wav
+```
+
+`bluealsa` meint den zuletzt verbundenen Lautsprecher. Eine andere Ausgabe wählt `python -m clio --audio-device NAME` (Namen listet `aplay -L`). Ist kein Lautsprecher verbunden, meldet `aplay` das in der Konsole, und alles andere läuft weiter.
+
+### Ansagen erzeugen
+
+Die Ansagen liegen als WAV-Dateien in `clio/announcements/` im Git, im Betrieb braucht es kein Internet. Neu erzeugen, etwa nach geänderten Texten in `clio/generate_announcements.py`, geht auf jedem Rechner mit Internet; der API-Schlüssel von ElevenLabs gehört nicht ins Repo.
+
+```powershell
+$env:ELEVENLABS_API_KEY = "..."
+python -m clio.generate_announcements
+```
 
 ## Wenn es nicht geht
 

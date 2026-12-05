@@ -1,7 +1,8 @@
-"""Der Companion im Live-Bild: Kopf wegdrehen oder Weggehen macht die Companion-Augen böse.
+"""Der Companion im Live-Bild: Kopf wegdrehen oder Weggehen steigt die Eskalationsleiter hoch.
 
-Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60]
-Strg+C beendet. Die Companion-Augen erscheinen auf den Displays und als Text;
+Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60] [--audio-device bluealsa]
+Strg+C beendet. Die Companion-Augen erscheinen auf den Displays und als Text,
+dazu kommen die Ansage über den Bluetooth-Lautsprecher und das rote Licht;
 Kamerabilder werden nie ausgegeben.
 """
 
@@ -11,13 +12,17 @@ import time
 import mediapipe as mp
 
 from clio import face, pose
+from clio.announcement import Announcement
 from clio.camera import open_camera
 from clio.companion import Companion
 from clio.companion_eyes import CompanionEyes
 from clio.console_companion_eyes import ConsoleCompanionEyes
 from clio.display import open_display
+from clio.generate_announcements import DIRECTORY as ANNOUNCEMENTS
 from clio.learning import Reason
 from clio.presence import is_present
+from clio.red_light import open_red_light
+from clio.speaker import BLUETOOTH_DEVICE, Speaker, bluetooth_player
 
 REPORT_SECONDS = 1.0
 REASON_NAMES = {
@@ -32,17 +37,32 @@ REASON_NAMES = {
 def main() -> None:
     parser = argparse.ArgumentParser(description="Companion im Live-Bild")
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
-    seconds = parser.parse_args().seconds
+    parser.add_argument(
+        "--audio-device",
+        default=BLUETOOTH_DEVICE,
+        help="ALSA-Ausgabe der Ansage (Vorgabe: Bluetooth-Lautsprecher)",
+    )
+    arguments = parser.parse_args()
+    announcements = sorted(ANNOUNCEMENTS.glob("*.wav"))
+    if not announcements:
+        print(f"Keine Ansagen in {ANNOUNCEMENTS}, siehe docs/pi-einrichtung.md.", flush=True)
     with face.create_landmarker() as face_model, pose.create_landmarker() as pose_model:
         with open_display() as show, open_camera() as camera:
-            print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
-            print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
-            companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show))
-            run(camera, face_model, pose_model, companion_eyes, seconds)
+            with Speaker(bluetooth_player(arguments.audio_device)) as speaker:
+                with open_red_light() as red_light:
+                    print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
+                    print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
+                    outputs = AllOutputs(
+                        ConsoleCompanionEyes(),
+                        CompanionEyes(show),
+                        Announcement(speaker, announcements),
+                        red_light,
+                    )
+                    run(camera, face_model, pose_model, outputs, arguments.seconds)
 
 
-class AllCompanionEyes:
-    """Gibt die Eskalationsstufe an mehrere Ausgaben der Companion-Augen weiter."""
+class AllOutputs:
+    """Gibt die Eskalationsstufe an alle Ausgaben weiter."""
 
     def __init__(self, *outputs) -> None:
         self._outputs = outputs
@@ -52,11 +72,11 @@ class AllCompanionEyes:
             output.update(escalation_level)
 
 
-def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -> None:
+def run(camera, face_model, pose_model, outputs, seconds: float | None) -> None:
     """Ein Lernblock ab dem ersten Bild."""
     pixels = camera.read()
     start = last_report = now = time.monotonic()
-    companion = Companion(start, companion_eyes)
+    companion = Companion(start, outputs)
     timestamp_ms = -1
     frames = 0
     try:

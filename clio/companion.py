@@ -1,4 +1,4 @@
-"""Verbindet die Erkennung je Bild mit der Lernlogik und den Companion-Augen.
+"""Verbindet die Erkennung je Bild mit der Lernlogik und den Ausgaben.
 
 Läuft ohne Kamera und MediaPipe.
 """
