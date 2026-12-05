@@ -104,7 +104,7 @@ class HeartGestureTest(unittest.TestCase):
     def test_every_new_heart_brings_joy_again(self):
         for _ in range(3):
             self.scene.play(1.5, True)
-            self.scene.play(1, False)
+            self.scene.play(4, False)  # bis die Freude vorbei ist
 
         self.assertEqual(len(self.scene.joy_started), 3)
 
