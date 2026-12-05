@@ -42,6 +42,8 @@ Im Dashboard **Start focus** drücken und dabei 3 Sekunden in die Arbeitsrichtun
 | Ansage (nur mit Lautsprecher) | 20 s | 10 s |
 | rotes Licht | 40 s | 20 s |
 
+Meckert Clio, stellt ein etwa 1 s gehaltener **Daumen hoch** das ab, bis die Unterbrechung endet oder du weg bist. Die Lernzeit ändert sich dadurch nicht. Dafür braucht der Pi das [Hand-Modell](pi-einrichtung.md#gesten).
+
 Länge von Lernblock und Pause stellst du im Dashboard unter *Pomodoro* ein, auch bei `--demo`.
 
 Wer „Hey Clio“ sagt, sieht in den [Konsolenausgaben](#wenn-es-nicht-geht) `Clio heard “Hey Clio”.`; sonst passiert noch nichts.

@@ -109,9 +109,9 @@ Mit ADR 0006 (zwei der letzten fünf Bilder), Arbeitsrichtung -20 Grad, eine Per
 
 Abwesenheit (#8), am 05.12.2026 am Pi geprüft, Ergebnis ohne mitgeschriebene Konsolenausgabe: Weggehen zählte nach 10 s als Abwesenheit und wurde ab Beginn abgezogen, die Rückkehr machte die Companion-Augen wieder ruhig, tiefes Beugen löste keine Abwesenheit aus.
 
-## Herz-Geste
+## Gesten
 
-Einmalig das Hand-Modell laden (etwa 7,8 MB). Ohne das Modell läuft Clio wie bisher, nur ohne die Geste.
+Einmalig das Hand-Modell laden (etwa 7,8 MB). Ohne das Modell läuft Clio wie bisher, nur ohne Gesten.
 
 ```bash
 curl -L --fail -o models/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task
@@ -123,9 +123,9 @@ Am Platz prüfen:
 .venv/bin/python -m clio.hands
 ```
 
-Etwa jede Sekunde erscheinen Bilder mit Herz, Bildrate, Rechenzeit, Zahl der Hände und bei zwei Händen die Maße. Die Schwellen stehen in `clio/heart_gesture.py`.
+Etwa jede Sekunde erscheinen Bilder mit Herz und mit Daumen hoch, Bildrate, Rechenzeit, Zahl der Hände und bei zwei Händen die Maße des Herzens. Die Schwellen stehen in `clio/heart_gesture.py` und `clio/thumbs_up.py`.
 
-Im Betrieb (`python -m clio`) werden die Companion-Augen zu Herzen, wenn das Herz etwa 1 s gehalten wird. Gesucht wird nur, wenn die Pose beide Handgelenke sieht, und dann auf jedem 3. Bild (`--hand-every` ändert das).
+Im Betrieb (`python -m clio`) werden die Companion-Augen zu Herzen, wenn das Herz etwa 1 s gehalten wird. Ein etwa 1 s gehaltener Daumen hoch stellt das Meckern ab (böse Augen, Ansage, rotes Licht). Gesucht wird auf jedem 3. Bild (`--hand-every` ändert das), und nur, wenn die Pose beide Handgelenke sieht; solange Clio meckert, reicht eines.
 
 Noch nicht am Pi geprüft:
 
@@ -133,6 +133,7 @@ Noch nicht am Pi geprüft:
 - Bildrate zusammen mit Pose, Gesicht und Handysuche
 - ob die Pose die Handgelenke beim Herz zuverlässig sieht
 - Fehlauslösungen über längeres Arbeiten
+- Daumen hoch: ob die Regel echte Hände erkennt; ihre Schwellen sind Startwerte
 
 ## Kopfdrehung
 

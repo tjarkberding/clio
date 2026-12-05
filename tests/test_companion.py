@@ -25,10 +25,10 @@ class Scene:
         self.status = None
         self.was_angry = False
 
-    def play(self, seconds, yaw, present=True, lids=None, lowered=None, phone=None, heart=None):
+    def play(self, seconds, yaw, present=True, lids=None, lowered=None, phone=None, heart=None, thumb=None):
         for _ in range(round(seconds * FPS)):
             self.status = self.companion.frame(
-                self.frames / FPS, present, yaw, lids, lowered, phone, heart
+                self.frames / FPS, present, yaw, lids, lowered, phone, heart, thumb_found=thumb
             )
             self.was_angry = self.was_angry or self.companion_eyes.angry
             self.frames += 1
@@ -292,6 +292,69 @@ class CompanionTest(unittest.TestCase):
         self.scene.play(30, DESK, phone=False)
 
         self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+
+class ThumbsUpTest(unittest.TestCase):
+    def setUp(self):
+        self.scene = Scene()
+        self.scene.play(4, DESK)
+
+    def appease(self):
+        self.scene.play(12, AWAY)
+        self.assertTrue(self.scene.companion.is_angry)
+        self.scene.play(1.5, AWAY, thumb=True)
+
+    def test_a_held_thumbs_up_silences_the_rest_of_the_interruption(self):
+        self.appease()
+        self.assertFalse(self.scene.companion_eyes.angry)
+        self.assertFalse(self.scene.companion.is_angry)
+
+        self.scene.was_angry = False
+        self.scene.play(40, AWAY, thumb=False)  # über alle Eskalationsstufen hinweg
+        self.assertFalse(self.scene.was_angry)
+
+    def test_the_next_interruption_makes_the_companion_complain_again(self):
+        self.appease()
+        self.scene.play(2, DESK, thumb=False)
+        self.scene.play(12, AWAY, thumb=False)
+
+        self.assertTrue(self.scene.companion.is_angry)
+
+    def test_leaving_after_a_thumbs_up_makes_the_companion_complain_again(self):
+        self.appease()
+        self.scene.play(12, None, present=False, thumb=False)
+
+        self.assertTrue(self.scene.companion.is_angry)
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_the_distraction_still_counts(self):
+        plain = Scene()
+        plain.play(4, DESK)
+        plain.play(30, AWAY)
+        self.appease()
+        self.scene.play(16.5, AWAY)
+
+        self.assertEqual(self.scene.status.learning_time, plain.status.learning_time)
+        self.assertEqual(self.scene.status.escalation_level, plain.status.escalation_level)
+
+    def test_a_short_thumbs_up_does_nothing(self):
+        self.scene.play(12, AWAY)
+        self.scene.play(0.7, AWAY, thumb=True)
+        self.scene.play(2, AWAY, thumb=False)
+
+        self.assertTrue(self.scene.companion.is_angry)
+
+    def test_a_thumbs_up_before_the_companion_complains_does_not_count(self):
+        self.scene.play(3, AWAY, thumb=True)
+        # Die Unterbrechung beginnt erst, wenn der Daumen weg ist.
+        self.scene.play(11, AWAY, thumb=False)
+
+        self.assertTrue(self.scene.companion.is_angry)
+
+    def test_no_new_interruption_begins_while_the_thumb_is_shown(self):
+        self.scene.play(20, None, present=False, thumb=True)
+
         self.assertEqual(self.scene.status.interruption_time, 0)
 
 

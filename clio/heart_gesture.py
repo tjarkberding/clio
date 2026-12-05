@@ -6,6 +6,8 @@ einer monotonen Uhr.
 
 import math
 
+from .held_gesture import HeldGesture
+
 # Punkte des Hand-Modells.
 WRIST, THUMB_TIP, INDEX_TIP, MIDDLE_BASE = 0, 4, 8, 9
 # Abstände als Vielfaches der Handlänge (Handgelenk bis Grundgelenk Mittelfinger).
@@ -13,11 +15,6 @@ TOUCHING = 0.6  # Zeigefinger- und Daumenspitzen höchstens so weit auseinander
 HEIGHT = 0.4  # Zeigefingerspitzen mindestens so weit über den Daumenspitzen
 WRISTS_APART = 1.0
 
-HOLD_SECONDS = 1.0
-# So kurz nach dem letzten Fund verneint eine erfolglose Suche das Herz noch nicht.
-GAP_SECONDS = 0.5
-# Wurde so lange kein Bild gezeigt, beginnt das Halten von vorn.
-UNWATCHED_SECONDS = 2.0
 JOY_SECONDS = 3.0
 COOLDOWN_SECONDS = 60.0  # frühestens so lange nach dem letzten Mal wieder
 
@@ -54,38 +51,27 @@ def is_heart(hands) -> bool:
 class HeartGesture:
     """Je Bild erst see, dann react.
 
-    Wird das Herz HOLD_SECONDS gehalten, freut sich der Companion für
+    Wird das Herz gehalten (siehe HeldGesture), freut sich der Companion für
     JOY_SECONDS, höchstens einmal je COOLDOWN_SECONDS.
     """
 
     def __init__(self) -> None:
-        self._since: float | None = None  # Beginn des gezeigten Herzens
-        self._last_found = 0.0
-        self._last_seen = -math.inf  # zuletzt ein Bild bekommen
+        self._heart = HeldGesture()
         self._answered = False  # ob dieses Herz schon beantwortet oder abgewiesen ist
         self._joy_until = -math.inf
         self._next_allowed = -math.inf
 
     def see(self, now: float, found: bool | None) -> bool:
-        """Nimmt das Ergebnis der Suche (None: nicht gesucht) und liefert, ob ein Herz gezeigt wird.
-
-        Ein Fund gilt bis zur nächsten Suche, auch bei niedriger Bildrate.
-        """
-        unwatched = now - self._last_seen > UNWATCHED_SECONDS
-        self._last_seen = now
-        if unwatched or (found is False and now - self._last_found > GAP_SECONDS):
-            self._since = None
+        """Wie HeldGesture.see."""
+        shown = self._heart.see(now, found)
+        # Beginnt das Halten (wieder), ist dieses Herz noch unbeantwortet.
+        if not self._heart.held:
             self._answered = False
-        if found:
-            if self._since is None:
-                self._since = now
-            self._last_found = now
-        return self._since is not None
+        return shown
 
     def react(self, now: float, blocked: bool) -> bool:
         """Liefert, ob der Companion sich freut. blocked: Das Herz bewirkt gerade nichts."""
-        held = self._since is not None and self._last_found - self._since >= HOLD_SECONDS
-        if held and not self._answered:
+        if self._heart.held and not self._answered:
             self._answered = True
             if not blocked and now >= self._next_allowed:
                 self._joy_until = now + JOY_SECONDS
