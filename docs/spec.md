@@ -104,7 +104,7 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Aufteilung:** Person 1 Eye-Tracking, Person 2 Pose-Tracking, Person 3 Dashboard, Person 4 CAD und Hardware.
 
 **Risiken**
-- Pose und Gesicht zusammen schaffen 15 Bilder/s, so viel wie die Kamera liefert (Pi, 05.12.2026). Mit der Handysuche auf jedem 5. Bild reichte die Bildrate am Pi (05.12.2026, noch ohne Lidschluss, ohne mitgeschriebene Werte); eine Suche dauert etwa 90 ms. Zusammen mit dem Lidschluss ist sie noch nicht geprüft.
+- Pose und Gesicht zusammen schaffen 15 Bilder/s, so viel wie die Kamera liefert (Pi, 05.12.2026). Mit der Handysuche auf jedem 5. Bild reichte die Bildrate am Pi (05.12.2026, noch ohne Lidschluss, ohne mitgeschriebene Werte); eine Suche dauert etwa 90 ms. Auch zusammen mit dem Lidschluss reichte sie.
 - Stromversorgung der Kamera über USB prüfen (Netzteil des Pi, notfalls Y-Adapter oder aktiver USB-3-Hub).
 - USB-3-Kabel (USB-C) für die Kamera prüfen: Bisher lief sie nur mit USB 2.
 - Der Pi 5 hat keine Klinkenbuchse: Der Lautsprecher braucht USB, Bluetooth, HDMI oder einen I2S-DAC.
