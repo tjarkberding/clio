@@ -20,6 +20,12 @@ COMPLETE_SECONDS = 1.4
 PHONE_EYE_SECONDS = 2.0
 DESK_AWAY_SECONDS = 2.0
 DESK_ANGRY_SECONDS = 10.0
+VOICE_EYES = {
+    "listening": EyePhase.LISTENING,
+    "followUp": EyePhase.LISTENING,
+    "thinking": EyePhase.THINKING,
+    "speaking": EyePhase.SPEAKING,
+}
 
 
 @dataclass
@@ -85,6 +91,7 @@ class DashboardLink:
         self._ready_at: float | None = None
         self._complete_until = 0.0
         self._face_art = "cat"
+        self._voice_eyes = None
         self._eyes.set_face_art(self._face_art)
         self._eyes.show_phase(None)
 
@@ -202,7 +209,7 @@ class DashboardLink:
     def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
         # Ist der Companion deaktiviert, bleiben auch die Ausgaben aus.
         self._eyes.report_level(self._escalation_level() if self._active else 0)
-        phase = self._eye_phase(now)
+        phase = self._voice_eyes or self._eye_phase(now)
         if not self._active:
             self._eyes.show_phase(None)
         elif phase in (EyePhase.ATTENTIVE, EyePhase.AWAY):
@@ -239,6 +246,7 @@ class DashboardLink:
             if self._available is not False:
                 print(f"Dashboard nicht erreichbar: {error}", file=sys.stderr, flush=True)
             self._available = False
+            self._voice_eyes = None
             return
 
         if not self._available:
@@ -265,8 +273,10 @@ class DashboardLink:
                 settings = state["settings"]
                 face_art = settings["faceArt"]
         except (OSError, ValueError, KeyError, TypeError):
+            self._voice_eyes = None
             return
         self._follow_face = settings.get("followFace") is True
+        self._voice_eyes = None if settings.get("silentMode") else VOICE_EYES.get(state.get("voice", {}).get("question"))
         self._timer_phase = state.get("timer", {}).get("phase", "idle")
         if face_art in FACE_ART and face_art != self._face_art:
             self._eyes.set_face_art(face_art)

@@ -301,12 +301,12 @@ class Dashboard:
     def set_microphone_open(self, is_open: bool) -> None:
         self._playback.set_microphone_open(is_open)
 
-    def begin_voice_question(self) -> bool:
+    def begin_voice_question(self, *, follow_up=False) -> bool:
         with self._lock:
             if (not self._settings["active"] or self._settings["silentMode"]
                     or not self._playback.begin_question()):
                 return False
-            self._question_status = "listening"
+            self._question_status = "followUp" if follow_up else "listening"
             return True
 
     def voice_question_allowed(self) -> bool:

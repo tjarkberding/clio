@@ -9,6 +9,7 @@ import json
 import os
 import select
 import subprocess
+from time import monotonic
 
 SAMPLE_RATE = 24000
 BYTES_PER_SECOND = SAMPLE_RATE * 2
@@ -18,7 +19,7 @@ WAKE_GRAMMAR = ("hey clio", "[unk]")  # [unk] fängt alles andere auf
 WAKE_CONFIDENCE = 0.8
 KEPT_BYTES = 20 * BYTES_PER_SECOND  # so weit zurück kann eine Frage nach dem Weckwort beginnen
 QUESTION_LIMIT = 15 * BYTES_PER_SECOND
-START_LIMIT = 5 * BYTES_PER_SECOND  # ohne ein Wort bis dahin kommt keine Frage mehr
+START_SECONDS = 5.0
 
 
 class Recorder:
@@ -83,16 +84,20 @@ def wait_for_wake_word(read, recognizer, listening) -> bytes | None:
     return None
 
 
-def record_question(read, recognizer, listening, start: bytes) -> bytes:
+def record_question(read, recognizer, listening, start: bytes, *, wait_seconds=START_SECONDS) -> bytes:
     """Nimmt ab start auf, bis nach gesprochenen Worten eine Pause kommt, höchstens 15 s.
 
     recognizer: neuer Vosk-Erkenner ohne Wortliste; er findet nur das Satzende.
-    Leer bei Abbruch oder wenn in den ersten 5 s niemand spricht.
+    Leer bei Abbruch oder wenn innerhalb von wait_seconds niemand spricht.
     """
     pcm = bytearray()
     chunk = start
     heard = False
+    wait_until = monotonic() + wait_seconds
+    start_limit = len(start) + int(wait_seconds * BYTES_PER_SECOND)
     while listening():
+        if not heard and monotonic() >= wait_until:
+            break
         if chunk:
             pcm += chunk
             if recognizer.AcceptWaveform(chunk):
@@ -102,7 +107,7 @@ def record_question(read, recognizer, listening, start: bytes) -> bytes:
                 heard = bool(json.loads(recognizer.PartialResult()).get("partial"))
             if len(pcm) >= QUESTION_LIMIT:
                 return bytes(pcm[:QUESTION_LIMIT]) if heard else b""
-            if not heard and len(pcm) >= len(start) + START_LIMIT:
+            if not heard and len(pcm) >= start_limit:
                 break
         chunk = read()
     return b""

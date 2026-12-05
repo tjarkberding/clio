@@ -9,8 +9,10 @@ const eyePhaseNames = {
   booting: 'Waking up', chill: 'Chill', attentive: 'Neutral', away: 'Looking away',
   angry: 'Angry', angry_away: 'Angry · Looking away', satisfied: 'Satisfied', complete: 'Focus complete',
   desk_away: 'Away from desk', desk_angry: 'Angry · Away from desk',
+  voice_listening: 'Listening', voice_thinking: 'Thinking', voice_speaking: 'Speaking',
 };
 const deskEyeArt = { desk_away: 'away', desk_angry: 'angry_away' };
+const voiceEyeArt = { listening: 'voice_listening', followUp: 'voice_listening', thinking: 'voice_thinking', speaking: 'voice_speaking' };
 const distractionNames = {
   absent: 'Away from desk',
   head_turned: 'Head turned away',
@@ -40,6 +42,7 @@ const questionMessages = {
   ready: 'Say “Hey Clio” to ask a question.',
   wakeOnly: 'Clio is listening for “Hey Clio”. Answers are not set up yet.',
   listening: 'Clio is listening…',
+  followUp: 'Clio is listening for a follow-up. Just speak.',
   thinking: 'Clio is thinking…',
   speaking: 'Clio is answering through its speaker.',
   error: 'Clio couldn’t answer. Say “Hey Clio” to try again.',
@@ -144,6 +147,8 @@ function renderStatistics(stats) {
 function currentEyePhase() {
   const { phase } = state.timer;
   const { detection } = state.device;
+  const voice = state.settings.active && !state.settings.silentMode && voiceEyeArt[state.voice?.question];
+  if (voice) return voice;
   return detection?.eyePhase ?? (phase === 'focus' ? 'attentive' : 'chill');
 }
 

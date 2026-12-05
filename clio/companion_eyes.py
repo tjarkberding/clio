@@ -26,13 +26,18 @@ class EyePhase(Enum):
     DESK_ANGRY = "desk_angry"
     SATISFIED = "satisfied"
     COMPLETE = "complete"
+    LISTENING = "voice_listening"
+    THINKING = "voice_thinking"
+    SPEAKING = "voice_speaking"
 
     @property
     def color(self) -> bytes:
-        if self in (EyePhase.ATTENTIVE, EyePhase.AWAY, EyePhase.DESK_AWAY):
+        if self in (EyePhase.ATTENTIVE, EyePhase.AWAY, EyePhase.DESK_AWAY, EyePhase.THINKING):
             return bytes((255, 203, 54))
         if self in (EyePhase.ANGRY, EyePhase.ANGRY_AWAY, EyePhase.DESK_ANGRY):
             return bytes((243, 71, 74))
+        if self is EyePhase.LISTENING:
+            return bytes((100, 221, 181))
         return bytes((136, 223, 101))
 
 
@@ -82,7 +87,7 @@ class CompanionEyes:
         self._clock = clock
         self._mood: Mood | None = None  # noch nichts gezeigt
         self._face_art: str | None = None
-        self._presentation: tuple[EyePhase | None, int, int, float, int] | None = None
+        self._presentation: tuple[EyePhase | None, int, int, float, int, int] | None = None
         self._phase: EyePhase | None = None
         self._phase_started = 0.0
         self._transition_started: float | None = None
@@ -122,7 +127,7 @@ class CompanionEyes:
             weight = 1 - exp(-(now - self._last_frame) / 0.11)
             self._gaze = tuple(current + (end - current) * weight for current, end in zip(self._gaze, target))
             if phase is not self._phase:
-                _, _, _, opening, radius = self._presentation
+                _, _, _, opening, radius, _ = self._presentation
                 self._transition_from = previous, opening, radius
                 self._transition_started = now
         if phase is not self._phase:
@@ -130,9 +135,15 @@ class CompanionEyes:
             self._phase = phase
         self._last_frame = now
         visible, opening, radius = self._eye_pose(now)
+        frame = 0
         if self._animated and not immediate and visible is phase:
-            opening *= _expression_opening(phase, now - self._phase_started)
-        presentation = visible, *(round(axis) for axis in self._gaze), round(opening, 2), radius
+            elapsed = now - self._phase_started
+            opening *= _expression_opening(phase, elapsed)
+            if phase is EyePhase.THINKING:
+                frame = int(elapsed / 0.22) % 3
+        elif visible is EyePhase.THINKING and self._presentation:
+            frame = self._presentation[-1]
+        presentation = visible, *(round(axis) for axis in self._gaze), round(opening, 2), radius, frame
         if presentation != self._presentation:
             self._draw_phase(*presentation)
             self._presentation = presentation
@@ -165,9 +176,9 @@ class CompanionEyes:
             self._transition_started = None
         return self._phase, _mix(_CLOSED, 1, min(1, elapsed / _OPEN_SECONDS)), radius
 
-    def _draw_phase(self, phase: EyePhase | None, x: int, y: int, opening: float, radius: int) -> None:
+    def _draw_phase(self, phase: EyePhase | None, x: int, y: int, opening: float, radius: int, frame: int) -> None:
         art = self._face_art or "cat"
-        self._show(*(_place_eye(_render_phase(phase, art, side, radius), x, y, opening) for side in (1, -1)))
+        self._show(*(_place_eye(_render_phase(phase, art, side, radius, frame), x, y, opening) for side in (1, -1)))
 
 
 def _mix(start: float, end: float, progress: float) -> float:
@@ -183,6 +194,8 @@ def _expression_opening(phase: EyePhase | None, elapsed: float) -> float:
         blink = (elapsed - 1) % 8 if elapsed >= 1 else 1
     elif phase is EyePhase.COMPLETE:
         blink = elapsed - 0.45
+    elif phase is EyePhase.SPEAKING:
+        return 0.86 + 0.14 * sin(pi * elapsed / 0.52) ** 2
     else:
         return 1
     return 1 - 0.8 * sin(pi * blink / 0.24) ** 2 if 0 <= blink < 0.24 else 1
@@ -200,10 +213,27 @@ def _phase_shape(phase: EyePhase | None, art: str, side: int) -> bytes:
     )
 
 
-def _render_phase(phase: EyePhase | None, art: str, side: int, radius: int) -> bytes:
-    if phase is not EyePhase.ATTENTIVE:
-        return _phase_shape(phase, art, side)
-    return _neutral_eye(art, radius)
+def _render_phase(phase: EyePhase | None, art: str, side: int, radius: int, frame: int) -> bytes:
+    if phase is EyePhase.ATTENTIVE:
+        return _neutral_eye(art, radius)
+    if phase is EyePhase.THINKING:
+        return _thinking_dots(frame)
+    return _phase_shape(phase, art, side)
+
+
+@cache
+def _thinking_dots(active: int) -> bytes:
+    width, height = SIZE
+    pixels = bytearray(width * height * 3)
+    color = EyePhase.THINKING.color
+    for index, center in enumerate((48, 80, 112)):
+        radius = 11 if index == active else 6
+        y_center = 59 if index == active else 65
+        for dy in range(-radius, radius + 1):
+            half_span = int((radius ** 2 - dy ** 2) ** 0.5)
+            first = 3 * ((y_center + dy) * width + center - half_span)
+            pixels[first:first + (2 * half_span + 1) * 3] = color * (2 * half_span + 1)
+    return bytes(pixels)
 
 
 @cache
@@ -236,8 +266,10 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
         (abs(x) <= 5 and -21 <= y <= 5) or x * x + (y - 15) ** 2 <= 32
     ):
         return False
-    if phase in (EyePhase.SATISFIED, EyePhase.COMPLETE):
+    if phase in (EyePhase.SATISFIED, EyePhase.COMPLETE, EyePhase.SPEAKING):
         return (x / 52) ** 2 + ((y + 14 - 22 * (x / 52) ** 2) / 11) ** 2 <= 1
+    if phase is EyePhase.LISTENING and (x / 10) ** 2 + ((y + 3) / 18) ** 2 <= 1:
+        return False
     if art == "pixel":
         return _stepped_eye(x, y, 55, 40)
     width, height = (56, 42) if art == "cat" else (51, 37)

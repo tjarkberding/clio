@@ -173,6 +173,18 @@ class CompanionEyesTest(unittest.TestCase):
         eyes.show_phase(None)
         self.assertEqual(shown[-1], (bytes(SIZE[0] * SIZE[1] * 3),) * 2)
 
+    def test_voice_thinking_moves_the_highlight_to_each_loading_dot(self):
+        clock = Mock(return_value=0.0)
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames), clock=clock)
+        for now in (0, 0.24, 0.46):
+            clock.return_value = now
+            eyes.show_phase(EyePhase.THINKING)
+        self.assertEqual(len(shown), 3)
+        for frames, x in zip(shown, (48, 80, 112)):
+            for frame in frames:
+                self.assertEqual([col for col in (48, 80, 112) if is_lit(frame, col, 50)], [x])
+
     def test_each_dashboard_design_redraws_both_eyes_at_the_same_escalation_level(self):
         shown = []
         eyes = CompanionEyes(lambda *frames: shown.append(frames))

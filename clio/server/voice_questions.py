@@ -8,13 +8,12 @@ import threading
 import time
 from dataclasses import dataclass
 
-from .listening import (SAMPLE_RATE, WAKE_GRAMMAR, Recorder, record_question,
+from .listening import (SAMPLE_RATE, START_SECONDS, WAKE_GRAMMAR, Recorder, record_question,
                         wait_for_wake_word)
 from .realtime_voice import request_agent_answer, request_voice_answer
 
-FOLLOW_UP_SECONDS = 120
-
-
+FOLLOW_UP_SECONDS = 8.0
+HISTORY_TURNS = 4
 RETRY_SECONDS = 5
 REALTIME_INSTRUCTIONS = (
     "You are Clio, a little desktop productivity cat. "
@@ -37,7 +36,6 @@ class VoiceConfig:
 
 @dataclass(frozen=True)
 class PreviousTurn:
-    ended: float
     question: str
     answer: str
 
@@ -58,7 +56,7 @@ def read_api_key(path: str) -> str:
     return key
 
 
-def answer_context(dashboard, previous: PreviousTurn | None) -> str:
+def answer_context(dashboard, history: tuple[PreviousTurn, ...]) -> str:
     state = dashboard.state(int(time.time()))
     timer, stats = state["timer"], state["stats"]
     context = {
@@ -68,32 +66,33 @@ def answer_context(dashboard, previous: PreviousTurn | None) -> str:
         "focus_seconds_this_week": 0 if stats["demo"] else stats["weekSeconds"],
     }
     snapshot = "Clio snapshot when the question ended: " + json.dumps(context)
-    if previous and time.monotonic() - previous.ended < FOLLOW_UP_SECONDS:
-        history = {"question": previous.question, "answer": previous.answer}
-        snapshot += "\nEarlier dialogue for context only: " + json.dumps(history)
+    if history:
+        dialogue = [{"question": turn.question, "answer": turn.answer} for turn in history]
+        snapshot += "\nEarlier dialogue for context only: " + json.dumps(dialogue)
     return snapshot
 
 
-def answer_question(dashboard, question: bytes, ask, previous, allowed) -> PreviousTurn | None:
+def answer_question(dashboard, question: bytes, ask, history, allowed) -> PreviousTurn | None:
     """Beantwortet eine begonnene Frage; ask(question, context) holt die Antwort.
 
     Liefert den Wortwechsel, an den eine Nachfrage anknüpfen kann.
     """
     failed = False
+    turn = None
     try:
         if question and allowed():
             dashboard.set_voice_question_status("thinking")
-            answer = ask(question, answer_context(dashboard, previous))
+            answer = ask(question, answer_context(dashboard, history))
             if allowed():
                 dashboard.speak_voice_answer(answer.pcm)
-            if allowed() and (answer.question_text or answer.answer_text):
-                previous = PreviousTurn(time.monotonic(), answer.question_text, answer.answer_text)
+            if allowed():
+                turn = PreviousTurn(answer.question_text, answer.answer_text)
     except Exception as error:
         failed = allowed()
         if failed:
             print(f"Clio voice question failed: {error}", file=sys.stderr, flush=True)
     dashboard.end_voice_question(failed)
-    return previous
+    return turn
 
 
 class VoiceQuestions:
@@ -150,7 +149,6 @@ class VoiceQuestions:
                 return request_agent_answer(key, config.agent_id, question, context, self._allowed)
             return request_voice_answer(key, config.voice, question, REALTIME_INSTRUCTIONS + context, self._allowed)
 
-        previous = None
         failing = False
         idle = "ready" if key else "wakeOnly"
         self._dashboard.set_voice_question_status(idle)
@@ -163,6 +161,12 @@ class VoiceQuestions:
                 if key:
                     speech_recognizer = lambda: vosk.KaldiRecognizer(model, SAMPLE_RATE)
                 question = self._hear(config.microphone, wake_recognizer, speech_recognizer)
+                if failing:
+                    failing = False
+                    if question is None:
+                        self._dashboard.set_voice_question_status(idle)
+                if question is not None:
+                    self._conversation(config.microphone, speech_recognizer, question, ask)
             except Exception as error:
                 # Etwa ein ausgeschalteter Lautsprecher: später erneut versuchen.
                 if not failing:
@@ -170,29 +174,37 @@ class VoiceQuestions:
                 failing = True
                 self._stopping.wait(RETRY_SECONDS)
                 continue
-            if failing:
-                failing = False
-                self._dashboard.set_voice_question_status(idle)
-            if question is not None:
-                previous = answer_question(self._dashboard, question, ask, previous,
-                                           self._allowed)
+
+    def _conversation(self, microphone, speech_recognizer, question: bytes, ask) -> None:
+        history: tuple[PreviousTurn, ...] = ()
+        while question is not None:
+            turn = answer_question(self._dashboard, question, ask, history, self._allowed)
+            if turn is None or not self._listening():
+                return
+            if turn.question or turn.answer:
+                history = (*history, turn)[-HISTORY_TURNS:]
+            question = self._hear(microphone, None, speech_recognizer)
 
     def _hear(self, microphone, wake_recognizer, speech_recognizer) -> bytes | None:
-        """Eine Aufnahme lang. Liefert die Frage nach dem Weckwort, auch eine leere.
+        """Eine Aufnahme lang. Ohne wake_recognizer wird direkt auf eine Nachfrage gewartet.
 
-        None ohne Weckwort und ohne speech_recognizer, also wenn niemand antworten kann.
+        Kein erkannter Satz liefert eine leere Aufnahme. None startet keine Frage.
         """
         recorder = Recorder(microphone)
         self._dashboard.set_microphone_open(True)
         try:
-            tail = wait_for_wake_word(recorder.read, wake_recognizer(), self._listening)
-            if tail is None:
-                return None
-            print("Clio heard “Hey Clio”.", flush=True)
-            if not speech_recognizer or not self._dashboard.begin_voice_question():
+            follow_up = wake_recognizer is None
+            tail = b""
+            if not follow_up:
+                tail = wait_for_wake_word(recorder.read, wake_recognizer(), self._listening)
+                if tail is None:
+                    return None
+                print("Clio heard “Hey Clio”.", flush=True)
+            if not speech_recognizer or not self._dashboard.begin_voice_question(follow_up=follow_up):
                 return None
             try:
-                return record_question(recorder.read, speech_recognizer(), self._allowed, tail)
+                wait = FOLLOW_UP_SECONDS if follow_up else START_SECONDS
+                return record_question(recorder.read, speech_recognizer(), self._allowed, tail, wait_seconds=wait)
             except Exception:
                 self._dashboard.end_voice_question(True)
                 raise
