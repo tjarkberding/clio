@@ -98,7 +98,9 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 
 .face { display: flex; gap: 8px; width: max-content; --look-x: 0px; --look-y: 0px; --eye: #ffd8a9; }
 .face i { position: relative; display: grid; place-items: center; overflow: hidden; width: 42px; height: 31px; border-radius: 6px; background: #2a2520; }
-.face i::before, .face i::after { content: ""; grid-area: 1 / 1; transform: translate(var(--look-x), var(--look-y)); transition: transform 170ms ease-out; }
+.face i::before, .face i::after { content: ""; grid-area: 1 / 1; }
+.face[data-face] i { container-type: size; }
+.face[data-face] i::before, .face[data-face] i::after { translate: var(--look-x) var(--look-y); }
 .face i::before { width: 23px; height: 12px; border-radius: 80% 10% 80% 10%; background: var(--eye); rotate: 27deg; }
 .face i::after { width: 4px; height: 10px; border-radius: 50%; background: #302720; }
 .face[data-art="cat"] i::before { width: 32%; height: 33%; margin-top: 17%; border-radius: 0; rotate: 0deg; clip-path: polygon(0 0, 100% 0, 100% 62%, 72% 100%, 30% 100%, 0 71%); }
@@ -108,17 +110,73 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 .face[data-art="pixel"] i::after { width: 5px; height: 8px; border-radius: 0; }
 .face[data-art="calm"] i::before { width: 18px; height: 9px; rotate: 0deg; border: 2px solid var(--eye); border-color: var(--eye) transparent transparent; border-radius: 50%; background: transparent; }
 .face[data-art="calm"] i::after { display: none; }
-.face[data-eye-phase="chill"] { --eye: #b8ee9e; }
-.face[data-eye-phase="attentive"] { --eye: #f4cc72; }
-.face[data-eye-phase="angry"] { --eye: #e96f65; }
+.face[data-eye-phase="chill"] { --eye: #88df65; }
+.face[data-eye-phase="attentive"] { --eye: #ffcb36; }
+.face[data-eye-phase="angry"] { --eye: #f3474a; }
 .face[data-eye-phase="chill"][data-art="cat"] i::before,
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 67%; height: 28%; margin: 0; border: 0; border-radius: 60% 60% 48% 48%; clip-path: none; background: var(--eye); }
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 59%; }
 .face[data-eye-phase="chill"][data-art="cat"] i::after { display: none; }
-.face[data-eye-phase="attentive"][data-art="cat"] i::before { width: 48%; height: 50%; margin: 0; border-radius: 50%; clip-path: none; }
-.face[data-eye-phase="attentive"][data-art="cat"] i::after { width: 7%; height: 25%; margin: 0; border-radius: 50%; background: #302720; rotate: 0deg; }
-.face[data-eye-phase="attentive"][data-art="calm"] i::before { width: 43%; height: 37%; border: 0; background: var(--eye); }
-.face[data-eye-phase="attentive"][data-art="calm"] i::after { display: block; width: 11%; height: 13%; }
+.face[data-eye-phase="attentive"] i::before { width: 73%; height: 72%; margin: 0; border: 0; border-radius: 50%; clip-path: none; background: var(--eye); rotate: 0deg; }
+.face[data-eye-phase="attentive"][data-art="pixel"] i::before { border-radius: 3px; }
+.face[data-eye-phase="attentive"][data-art="calm"] i::before { width: 66%; height: 66%; }
+.face[data-eye-phase="attentive"] i::after,
+.face[data-eye-phase="attentive"] i + i::after { display: block; position: absolute; inset: 24% 29%; width: auto; height: auto; margin: 0; border-radius: 0; rotate: 0deg; background: #000; mask: url("/kit-nova-iris.svg") center / contain no-repeat; }
+.face[data-eye-phase="angry"] i {
+  --lid: polygon(0 2%, 100% 48%, 100% 100%, 0 100%);
+}
+.face[data-eye-phase="angry"] i + i {
+  --lid: polygon(0 48%, 100% 2%, 100% 100%, 0 100%);
+}
+.face[data-eye-phase="angry"] i::before {
+  width: 68%; height: 56%; margin: 0; border: 0; border-radius: 48%;
+  clip-path: var(--lid); background: var(--eye); rotate: 0deg;
+}
+.face[data-eye-phase="angry"][data-art="calm"] i::before { width: 61%; height: 50%; }
+.face[data-eye-phase="angry"][data-art="pixel"] i {
+  --lid: polygon(0 8%, 25% 8%, 25% 22%, 50% 22%, 50% 36%, 75% 36%, 75% 50%, 100% 50%, 100% 79%, 78% 79%, 78% 100%, 22% 100%, 22% 83%, 0 83%);
+}
+.face[data-eye-phase="angry"][data-art="pixel"] i + i {
+  --lid: polygon(0 50%, 25% 50%, 25% 36%, 50% 36%, 50% 22%, 75% 22%, 75% 8%, 100% 8%, 100% 83%, 78% 83%, 78% 100%, 22% 100%, 22% 79%, 0 79%);
+}
+.face[data-eye-phase="angry"][data-art="pixel"] i::before { border-radius: 0; }
+.face[data-eye-phase="angry"] i::after,
+.face[data-eye-phase="angry"] i + i::after {
+  display: block; position: absolute; top: 44%; left: 47.5%; width: 5%; height: 20%;
+  margin: 0; border-radius: 50%; background: #000; rotate: 0deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .face[data-face][data-active="on"] i::before,
+  .face[data-face][data-active="on"] i::after {
+    transition: translate 330ms cubic-bezier(.2, .75, .3, 1), background-color 200ms ease,
+      width 250ms ease, height 250ms ease, border-radius 220ms ease, rotate 220ms ease;
+  }
+  .face[data-face][data-active="on"][data-eye-phase="chill"] i::before { animation: eye-settle 420ms ease both; }
+  .face[data-face][data-active="on"][data-eye-phase="attentive"] i::before { animation: eye-open 420ms ease both; }
+  .face[data-face][data-active="on"][data-eye-phase="attentive"] i::after { animation: nova-dilate 560ms ease both; }
+  .face[data-face][data-active="on"][data-eye-phase="angry"] i::before,
+  .face[data-face][data-active="on"][data-eye-phase="angry"] i::after { animation: eye-squint 360ms ease both; }
+}
+@keyframes eye-settle {
+  0% { scale: .92 .3; }
+  70% { scale: 1.04 1.08; }
+  100% { scale: 1; }
+}
+@keyframes eye-open {
+  0% { scale: 1 .18; }
+  70% { scale: 1 1.04; }
+  100% { scale: 1; }
+}
+@keyframes nova-dilate {
+  0% { scale: .54 .18; }
+  62% { scale: 1.1; }
+  100% { scale: 1; }
+}
+@keyframes eye-squint {
+  0% { scale: 1 .2; }
+  72% { scale: 1.05 1.08; }
+  100% { scale: 1; }
+}
 .face[data-active="off"] i::before, .face[data-active="off"] i::after { opacity: 0; }
 .mini-face { margin: 16px 0 8px; }
 
@@ -129,9 +187,9 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 /* Pane positions are registered to the glass corners in the full Revision B render. */
 .preview-face i { position: absolute; left: 22.36%; top: 43.36%; width: 15%; height: 19.82%; border-radius: 6%; background: linear-gradient(155deg, #3e4452, #50596b); transform: skewY(11.5deg); transform-origin: top left; }
 .preview-face i + i { left: 49.44%; top: 51.17%; width: 15.07%; height: 20.02%; transform: skewY(11.2deg); }
-.preview-face[data-art="pixel"] i::before { width: 50%; height: 37%; }
-.preview-face[data-art="pixel"] i::after { width: 10%; height: 24%; }
-.preview-face[data-art="calm"] i::before { width: 46%; height: 28%; }
+.preview-face[data-art="pixel"][data-eye-phase="chill"] i::before { width: 50%; height: 37%; }
+.preview-face[data-art="pixel"][data-eye-phase="chill"] i::after { width: 10%; height: 24%; }
+.preview-face[data-art="calm"][data-eye-phase="chill"] i::before { width: 46%; height: 28%; }
 .preview-face[data-active="off"] i { background: linear-gradient(155deg, #2d313c, #3b4250); }
 .preview-card .button { margin-top: 14px; }
 .paper-ball { opacity: 0; position: absolute; left: 56%; top: 62%; width: 20px; height: 19px; background: #fffdf8; box-shadow: inset -3px -4px 6px #b49b87; clip-path: polygon(20% 0, 66% 4%, 98% 24%, 100% 64%, 73% 99%, 34% 94%, 3% 70%, 0 36%); pointer-events: none; }

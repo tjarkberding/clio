@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock
 
 from clio.companion_eyes import SIZE, CompanionEyes, EyePhase
 from tests.frames import shown_frames
@@ -35,9 +36,23 @@ def eye_edges(frame):
 
 
 class CompanionEyesTest(unittest.TestCase):
+    def test_neutral_iris_has_eight_black_kit_nova_petals_on_yellow(self):
+        rendered = []
+        eyes = CompanionEyes(lambda *frames: rendered.extend(frames))
+        for art in ("cat", "pixel", "calm"):
+            eyes.set_face_art(art)
+            eyes.show_phase(EyePhase.ATTENTIVE)
+        self.assertEqual(len(rendered), 6)
+        for frame in rendered:
+            for dx, dy in ((25, 0), (-25, 0), (0, 25), (0, -25), (17, 17), (17, -17), (-17, 17), (-17, -17)):
+                self.assertFalse(is_lit(frame, 80 + dx, 64 + dy))
+            for dx, dy in ((21, 9), (-21, 9), (9, -21), (-9, -21)):
+                self.assertTrue(is_lit(frame, 80 + dx, 64 + dy))
+            self.assertTrue(is_lit(frame, 80 + 34, 64))
+
     def test_phase_colors_and_following_on_both_displays(self):
         shown = []
-        eyes = CompanionEyes(lambda *frames: shown.append(frames))
+        eyes = CompanionEyes(lambda *frames: shown.append(frames), animated=False)
         for phase in EyePhase:
             eyes.show_phase(phase)
         for phase, frames in zip(EyePhase, shown):
@@ -47,6 +62,77 @@ class CompanionEyesTest(unittest.TestCase):
         eyes.show_phase(EyePhase.ATTENTIVE, (0.8, 0))
         for centered, shifted in zip(shown[1], shown[-1]):
             self.assertGreater(lit_columns(shifted)[0][0], lit_columns(centered)[0][0])
+
+    def test_neutral_gaze_glides_and_recenters_on_both_displays(self):
+        clock = Mock(return_value=0.0)
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames), clock=clock)
+        eyes.show_phase(EyePhase.ATTENTIVE)
+
+        for now in (0.05, 0.12, 0.8, 1.0):
+            clock.return_value = now
+            eyes.show_phase(EyePhase.ATTENTIVE, (1, 0))
+        self.assertEqual(len(shown), 4)
+        for side in (0, 1):
+            edges = [lit_columns(frames[side])[0][0] for frames in shown]
+            self.assertEqual(edges, sorted(set(edges)))
+            self.assertEqual(edges[-1] - edges[0], 20)
+
+        for now in (1.05, 1.8):
+            clock.return_value = now
+            eyes.show_phase(EyePhase.ATTENTIVE)
+        self.assertNotEqual(shown[-2], shown[0])
+        self.assertEqual(shown[-1], shown[0])
+
+    def test_phase_change_squeezes_the_lid_and_expands_the_nova_iris(self):
+        clock = Mock(return_value=0.0)
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames), clock=clock)
+        eyes.show_phase(EyePhase.CHILL)
+        eyes.show_phase(EyePhase.ATTENTIVE)
+        self.assertEqual(len(shown), 1)
+
+        for now in (0.1, 0.2, 0.37, 0.7):
+            clock.return_value = now
+            eyes.show_phase(EyePhase.ATTENTIVE)
+        settled_chill, closing, opening, expanded, settled_neutral = shown
+        for side in (0, 1):
+            self.assertGreater(eye_top(closing[side], 80), eye_top(settled_chill[side], 80))
+            self.assertTrue(is_lit(opening[side], 105, 64))
+            self.assertFalse(is_lit(expanded[side], 111, 64))
+            self.assertTrue(is_lit(settled_neutral[side], 111, 64))
+
+        eyes.show_phase(EyePhase.ANGRY)
+        clock.return_value = 1.5
+        eyes.show_phase(EyePhase.ANGRY)
+        self.assertNotEqual(*shown[-1])
+        for frame in shown[-1]:
+            at = 3 * (74 * SIZE[0] + 100)
+            self.assertEqual(frame[at : at + 3], bytes(EyePhase.ANGRY.value))
+
+    def test_angry_lids_angle_towards_the_nose_and_leave_dark_slit_pupils(self):
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames), animated=False)
+        for art in ("cat", "pixel", "calm"):
+            eyes.set_face_art(art)
+            eyes.show_phase(EyePhase.ANGRY)
+            left, right = shown[-1]
+            self.assertGreater(eye_top(left, 110), eye_top(left, 50) + 10)
+            self.assertGreater(eye_top(right, 50), eye_top(right, 110) + 10)
+            for frame in (left, right):
+                self.assertFalse(is_lit(frame, 80, 70))
+                self.assertTrue(is_lit(frame, 88, 70))
+
+    def test_blanking_and_final_chill_frame_take_effect_immediately(self):
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames), clock=lambda: 0.0)
+        eyes.show_phase(EyePhase.CHILL)
+        eyes.show_phase(EyePhase.ATTENTIVE, immediate=True)
+        eyes.show_phase(None)
+        self.assertEqual(shown[-1], (bytes(SIZE[0] * SIZE[1] * 3),) * 2)
+        eyes.show_phase(EyePhase.ATTENTIVE)
+        eyes.show_phase(EyePhase.CHILL, immediate=True)
+        self.assertEqual(shown[-1], shown[0])
 
     def test_each_dashboard_design_redraws_both_eyes_at_the_same_escalation_level(self):
         shown = []

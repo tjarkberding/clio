@@ -133,6 +133,9 @@ class HttpTest(unittest.TestCase):
         self.assertEqual((status, content_type), (200, "text/html; charset=utf-8"))
         self.assertIn(b"Clio", page)
         self.assertEqual(self.request("/app.js")[1], "text/javascript; charset=utf-8")
+        status, content_type, iris = self.request("/kit-nova-iris.svg")
+        self.assertEqual((status, content_type), (200, "image/svg+xml"))
+        self.assertEqual(iris.count(b'href="#petal"'), 8)
         self.assertEqual(self.request("/api/health")[2], b'{"status": "ok"}')
         self.assertEqual(json.loads(self.request("/api/state")[2])["timer"]["phase"], "idle")
 

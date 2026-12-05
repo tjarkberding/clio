@@ -5,7 +5,7 @@ const routeNames = {
   home: 'Home', companion: 'Companion', productivity: 'Productivity', pomodoro: 'Pomodoro',
 };
 const phaseNames = { focus: 'Focus block', break: 'Short break', longBreak: 'Long break' };
-const eyePhaseNames = { chill: 'Chill', attentive: 'Attentive', angry: 'Angry' };
+const eyePhaseNames = { chill: 'Chill', attentive: 'Neutral', angry: 'Angry' };
 const distractionNames = {
   absent: 'Away from desk',
   head_turned: 'Head turned away',
@@ -147,11 +147,11 @@ function renderGaze() {
   const { active, followFace } = state.settings;
   const attentive = currentEyePhase() === 'attentive';
   const position = active && followFace && attentive ? (state.device.face ?? pointer) : undefined;
-  const x = (position?.x ?? 0) * 7;
-  const y = (position?.y ?? 0) * 5;
+  const x = (position?.x ?? 0) * 12;
+  const y = (position?.y ?? 0) * 9;
   for (const face of faces) {
-    face.style.setProperty('--look-x', `${x}px`);
-    face.style.setProperty('--look-y', `${y}px`);
+    face.style.setProperty('--look-x', `${x}cqw`);
+    face.style.setProperty('--look-y', `${y}cqh`);
   }
 }
 
@@ -215,6 +215,9 @@ function renderControls() {
   const { active, faceArt, followFace, shootingMode, silentMode } = state.settings;
   const { connected, face: position, tracking, detection } = state.device;
   const eyePhase = currentEyePhase();
+  const onBreak = state.timer.phase === 'break' || state.timer.phase === 'longBreak';
+  const eyeLabel = eyePhase === 'chill' && !onBreak && detection?.present
+    ? 'Satisfied' : eyePhaseNames[eyePhase];
   for (const face of faces) {
     face.dataset.art = faceArt;
     face.dataset.active = active ? 'on' : 'off';
@@ -225,7 +228,7 @@ function renderControls() {
   const live = distractionNames[detection?.reason] ?? presence;
   const connection = connected ? 'Pi connected' : tracking ? 'Pi disconnected' : 'Local preview';
   find('#home-device-summary').textContent = !active ? 'Companion inactive'
-    : tracking ? (connected ? `${eyePhaseNames[eyePhase]} · ${live}` : connection)
+    : tracking ? (connected ? `${eyeLabel} · ${live}` : connection)
       : `${faceArt[0].toUpperCase()}${faceArt.slice(1)} eyes · ${silentMode ? 'Silent mode' : 'Reminders on'}`;
   find('#preview-status').textContent = !active ? 'Inactive' : connection;
   const detectionSummary = find('#detection-summary');
@@ -235,8 +238,8 @@ function renderControls() {
     : live;
   find('#tracking-summary').textContent = !active ? 'Activate Clio to turn on its eyes.'
     : eyePhase === 'attentive' && followFace && position
-      ? 'Attentive · Following your face'
-      : eyePhaseNames[eyePhase];
+      ? 'Neutral · Following your face'
+      : eyeLabel;
   reminder.disabled = disabled || !active || !shootingMode;
   renderGaze();
 }

@@ -104,6 +104,19 @@ class DashboardLinkTest(unittest.TestCase):
             self.assertEqual(dashboard.reports[-1]["reason"], "phone")
             eyes.report_level.assert_called_with(1)
 
+    def test_refocusing_shows_green_briefly_then_returns_to_neutral(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 3)
+            dashboard.play(3.1, 15, yaw=50)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+
+            dashboard.play(15.1, 16)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.CHILL)
+            self.assertEqual(dashboard.reports[-1]["eyePhase"], "chill")
+
+            dashboard.play(16.1, 18)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+
     def test_a_face_without_a_pose_counts_as_absent(self):
         with Dashboard() as dashboard:
             dashboard.play(0, 11, present=False, position=(0.0, 0.0))

@@ -18,7 +18,7 @@ from clio.companion import Companion
 from clio.companion_eyes import CompanionEyes, EyePhase
 from clio.console_companion_eyes import ConsoleCompanionEyes
 from clio.dashboard_link import DashboardLink
-from clio.display import open_display
+from clio.display import SPI1, open_display
 from clio.learning import Reason
 from clio.learning_unit import Command, Phase
 from clio.options import add_arguments, settings_from
@@ -61,7 +61,7 @@ def main() -> None:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             if settings.working_direction_degrees is None:
                 print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
-            companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show))
+            companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show, animated=SPI1.exists()))
             if args.dashboard_url:
                 companion = DashboardLink(args.dashboard_url, companion_eyes, settings,
                                           args.closed_score, args.max_lowered, print_summary)
@@ -105,8 +105,8 @@ class AllCompanionEyes:
     def set_face_art(self, face_art: str) -> None:
         self._displays.set_face_art(face_art)
 
-    def show_phase(self, phase: EyePhase | None, position=None) -> None:
-        self._displays.show_phase(phase, position)
+    def show_phase(self, phase: EyePhase | None, position=None, *, immediate=False) -> None:
+        self._displays.show_phase(phase, position, immediate=immediate)
         if phase != self._phase:
             print(f"Companion-Augen: Phase {phase.name.lower() if phase else 'off'}", flush=True)
             self._phase = phase
