@@ -83,7 +83,15 @@ Braucht die drei Modelle aus Schritt 3, 5 und 6 und die [Displays](#displays-mit
 .venv/bin/python -m clio
 ```
 
-In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung, Anlass, Lernzeit, Bildrate, Lidschluss und Neigung. Auch [geschlossene Augen bei aufrechtem Kopf](#lidschluss) machen die Companion-Augen nach 10 s böse. `Strg+C` beendet und nennt die Lernzeit.
+Die Lerneinheit beginnt mit dem ersten Bild (einen Button gibt es noch nicht, #10). In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung, Anlass, Lernzeit, Bildrate, Lidschluss und Neigung. Auch [geschlossene Augen bei aufrechtem Kopf](#lidschluss) machen die Companion-Augen nach 10 s böse. `Strg+C` beendet die Lerneinheit und nennt die Ablenkungen und die Lernzeit.
+
+Nach 25 min Lernblock folgen 5 min Pause, in der nichts zählt; die Zeile beginnt mit `Lernblock` oder `Pause`. Für die Vorführung verkürzt der Demo-Modus die Zeiten (Lernblock 2 min, Pause 30 s, Leiter bei 5, 10 und 20 s):
+
+```bash
+.venv/bin/python -m clio --demo
+```
+
+Zeiten und Schwellen lassen sich einzeln einstellen, auch zusammen mit `--demo`, zum Beispiel `--head-turn-threshold 30 --max-lowered 20`. Alle Optionen zeigt `.venv/bin/python -m clio --help`. Der Demo-Modus wurde am 05.12.2026 am Pi geprüft, noch ohne die Handy-Erkennung: Wegdrehen und Abwesenheit zählten, in der Pause zählte nichts, danach begann der nächste Lernblock. Die einzelnen Optionen sind am Pi nicht geprüft.
 
 Ein sichtbares Handy zählt ebenso: Liegt es länger als 10 s im Bild, werden die Companion-Augen böse. Gesucht wird nur auf jedem 5. Bild (`--phone-every` ändert das), damit die Bildrate für Pose und Gesicht reicht. `Handy: ja` heißt, dass die letzte Suche eines fand. Nach dem Wegnehmen werden die Companion-Augen erst nach etwa 2 s ruhig; diese Zeit wird nicht abgezogen. Geprüft am 05.12.2026 am Pi, noch ohne die Lidschluss-Erkennung, Ergebnis ohne mitgeschriebene Konsolenausgabe: Ein Handy auf dem Tisch lag im Bild und wurde erkannt, es zählte als Ablenkung, und die Bildrate reichte. Eine Handysuche allein dauerte etwa 90 ms (Zufallsbild, ohne Pose und Gesicht). Danach am selben Tag zusammen mit der Lidschluss-Erkennung geprüft, ebenfalls ohne mitgeschriebene Konsolenausgabe: Handy und geschlossene Augen zählten, Lesen mit gesenktem Kopf löste nichts aus, die Bildrate reichte.
 
