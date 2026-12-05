@@ -15,7 +15,7 @@ _Avoid_: Aktivierungswort, Hotword
 Ein Zeichen, das du dem **Companion** mit den Händen in die Kamera zeigst. Bisher gibt es die **Herz-Geste**.
 
 **Herz-Geste**:
-Ein mit beiden Händen geformtes Herz. Hältst du es in der **Lerneinheit** etwa eine Sekunde, freut sich der **Companion**, höchstens einmal je Minute. Es bewirkt nichts, wenn eine laufende **Unterbrechung** die **Toleranzschwelle** erreicht hat.
+Ein mit beiden Händen geformtes Herz. Hältst du es in der **Lerneinheit** etwa eine Sekunde, freut sich der **Companion**, höchstens einmal je Minute. Es bewirkt nichts, solange die **Companion-Augen** sichtbar böse sind oder eine laufende **Unterbrechung** die **Toleranzschwelle** erreicht hat.
 
 **Companion-Augen**:
 Die angezeigten Augen des **Companion**, mit denen er dich ansieht. Nicht gemeint sind deine Augen, die er beobachtet.

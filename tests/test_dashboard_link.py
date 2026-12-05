@@ -66,6 +66,36 @@ class DashboardLinkTest(unittest.TestCase):
                 self.assertEqual(shown is EyePhase.HEART, expected)
                 self.assertEqual(reports[-1]["eyePhase"] == "heart", expected)
 
+    def test_the_heart_does_nothing_while_the_eyes_are_visibly_angry(self):
+        eyes = Mock()
+        block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
+
+        def exchange(request, **_):
+            if isinstance(request, str):
+                return io.BytesIO(b'{"settings": {"faceArt": "cat"}, "timer": {"phase": "focus"}}')
+            return io.BytesIO(json.dumps({"tracking": True, "active": True, "block": block}).encode())
+
+        with (
+            patch("clio.dashboard_link.time.time", return_value=1000),
+            patch("clio.dashboard_link.time.monotonic", return_value=0),
+            patch("clio.dashboard_link.urlopen", side_effect=exchange),
+        ):
+            link = DashboardLink("http://dashboard", eyes, Settings(working_direction_degrees=0))
+            # Das Handy macht die Augen nach 2 s böse, weit unter der Toleranzschwelle.
+            for step in range(50):
+                link.frame(step / 10, True, 0, None, None, phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            for step in range(50, 66):
+                link.frame(step / 10, True, 0, None, None, phone_visible=True, heart_found=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+
+            # Handy weg und Herz neu gezeigt: Das abgewiesene hat die Minute nicht verbraucht.
+            for step in range(66, 100):
+                link.frame(step / 10, True, 0, None, None, phone_visible=False, heart_found=False)
+            for step in range(100, 116):
+                link.frame(step / 10, True, 0, None, None, phone_visible=False, heart_found=True)
+            eyes.show_phase.assert_called_with(EyePhase.HEART)
+
     def test_displays_remain_black_before_the_first_camera_frame(self):
         eyes = Mock()
         DashboardLink("http://dashboard", eyes)

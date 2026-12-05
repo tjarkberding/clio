@@ -55,7 +55,8 @@ class Block:
 class DashboardLink:
     """Der Dashboard-Timer gibt die Blöcke vor. Companion berechnet ihre Lernzeit.
 
-    Die Herz-Geste gilt in den Blöcken und in den Pausen des Timers.
+    Die Herz-Geste gilt in den Blöcken und in den Pausen des Timers, aber nicht,
+    solange die Companion-Augen böse sind.
 
     Ohne Fokusblock zeigen die Companion-Augen den Start, das Blockende oder den Ruhezustand.
 
@@ -126,7 +127,7 @@ class DashboardLink:
                 block.phone_since = None
                 block.phone_angry = False
             status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible,
-                                           heart_found)
+                                           heart_found, heart_blocked=self._eyes_are_angry(now))
             block.status = status
             if self._eyes_are_angry(now):
                 block.satisfied_until = 0.0

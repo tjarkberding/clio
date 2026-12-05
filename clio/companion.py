@@ -53,11 +53,13 @@ class Companion:
         head_lowered_degrees: float | None = None,
         phone_visible: bool | None = None,
         heart_found: bool | None = None,
+        heart_blocked: bool = False,
     ) -> UnitStatus:
         """Nimmt, was die Erkennung in einem Bild gesehen hat; alle Werte ungeglättet.
 
         phone_visible und heart_found sind die Ergebnisse der Handy- und der
-        Herzsuche; None, wenn nicht gesucht wurde.
+        Herzsuche; None, wenn nicht gesucht wurde. heart_blocked: Die Augen sind aus
+        einem Grund böse, den die Lernlogik noch nicht zählt; das Herz bewirkt dann nichts.
         """
         eyes_closed, head_upright = self._eyes.add(now, eye_closure, head_lowered_degrees)
         smoothed = self._smoother.add(now, head_yaw_degrees)
@@ -76,7 +78,7 @@ class Companion:
             )
         )
         if status.phase is not Phase.ENDED:
-            self._heart.react(now, blocked=status.distraction is not None)
+            self._heart.react(now, blocked=heart_blocked or status.distraction is not None)
         return self._show(status, now)
 
     def _show(self, status: UnitStatus, now: float) -> UnitStatus:
