@@ -67,7 +67,7 @@ Braucht beide Modelle aus Schritt 3 und 5 und die [Displays](#displays-mit-den-c
 .venv/bin/python -m clio
 ```
 
-In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung, Anlass, Lernzeit und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
 
 Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
 
@@ -80,6 +80,8 @@ Abhilfe wäre eine Kamera möglichst in Arbeitsrichtung (Arbeitsrichtung nahe 0)
 Späterer Lauf mit Displays (Arbeitsrichtung -14 Grad): Mäßiges Wegdrehen nach rechts (etwa -50 Grad) machte die Companion-Augen böse. Ganz über die Schulter nach rechts ging das Gesicht verloren, die Companion-Augen blieben ruhig.
 
 Mit ADR 0006 (zwei der letzten fünf Bilder), Arbeitsrichtung -20 Grad, eine Person: Mäßig rechts, ganz rechts und ganz links machten die Companion-Augen auf den Displays jeweils nach 10 s böse, Zurückdrehen machte sie ruhig. Das ersetzt die Einschränkung beim Wegdrehen nach rechts aus den früheren Läufen. Tiefes Lesen, auch direkt nach einem kurzen Seitenblick, löste live nichts aus. Das Gesicht ging dabei aber nicht längere Zeit verloren; der Fehlalarm, den ADR 0006 in Kauf nimmt, ist also nicht ausgeschlossen. Beim tiefen Beugen stand einmal für etwa 4 s `anwesend: nein`; ab 10 s zählte das als Abwesenheit.
+
+Abwesenheit (#8), am 05.12.2026 am Pi geprüft, Ergebnis ohne mitgeschriebene Konsolenausgabe: Weggehen zählte nach 10 s als Abwesenheit und wurde ab Beginn abgezogen, die Rückkehr machte die Companion-Augen wieder ruhig, tiefes Beugen löste keine Abwesenheit aus.
 
 ## Kopfdrehung
 
