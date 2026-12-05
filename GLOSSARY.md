@@ -7,6 +7,10 @@ Ein Lernbegleiter auf dem Schreibtisch, der per Kamera erkennt, wann du während
 **Companion**:
 Das Gerät auf dem Schreibtisch, das dich beobachtet und dir Rückmeldung gibt.
 
+**Weckwort**:
+„Hey Clio“. Erst was du danach sagst, gilt dem **Companion**.
+_Avoid_: Aktivierungswort, Hotword
+
 **Companion-Augen**:
 Die angezeigten Augen des **Companion**, mit denen er dich ansieht. Nicht gemeint sind deine Augen, die er beobachtet.
 _Avoid_: Augen (allein)

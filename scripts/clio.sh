@@ -15,8 +15,8 @@ PYTHON="$ROOT/.venv/bin/python"
 UNITS=(clio-companion clio-dashboard)
 KEY="${CLIO_ELEVENLABS_KEY_FILE:-$HOME/.config/clio/elevenlabs-key}"
 MODEL="${CLIO_VOSK_MODEL:-$ROOT/models/vosk-model-small-en-us-0.15}"
-# Mit hinterlegtem API-Key hört Clio auf „Hey Clio“; CLIO_WAKE_WORD=0 schaltet das ab.
-WAKE_WORD="${CLIO_WAKE_WORD:-$([ -s "$KEY" ] && echo 1 || echo 0)}"
+# Mit vorhandenem Modell hört Clio auf „Hey Clio“; CLIO_WAKE_WORD=0 schaltet das ab.
+WAKE_WORD="${CLIO_WAKE_WORD:-$([ -d "$MODEL" ] && echo 1 || echo 0)}"
 
 stop() {
     for unit in "${UNITS[@]}"; do
