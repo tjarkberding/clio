@@ -1,0 +1,86 @@
+import unittest
+
+from clio.companion import Companion
+
+FPS = 15
+DESK = 5.0  # rohe Kopfdrehung beim Blick in die Arbeitsrichtung
+AWAY = 50.0
+
+
+class FakeEyes:
+    def __init__(self):
+        self.angry = False
+
+    def show(self, escalation_level):
+        self.angry = escalation_level > 0
+
+
+class Scene:
+    """Spielt Kamerabilder mit simulierter Zeit ab."""
+
+    def __init__(self):
+        self.eyes = FakeEyes()
+        self.companion = Companion(0.0, self.eyes)
+        self.frames = 0
+        self.status = None
+        self.was_angry = False
+
+    def play(self, seconds, yaw, present=True):
+        for _ in range(round(seconds * FPS)):
+            self.status = self.companion.frame(self.frames / FPS, present, yaw)
+            self.was_angry = self.was_angry or self.eyes.angry
+            self.frames += 1
+
+
+class CompanionTest(unittest.TestCase):
+    def setUp(self):
+        self.scene = Scene()
+        self.scene.play(4, DESK)  # die ersten 3 s legen die Arbeitsrichtung fest
+
+    def test_turning_away_for_more_than_ten_seconds_makes_the_eyes_angry(self):
+        self.scene.play(9.5, AWAY)
+        self.assertFalse(self.scene.eyes.angry)
+
+        self.scene.play(1.5, AWAY)
+        self.assertTrue(self.scene.eyes.angry)
+
+    def test_turning_back_calms_the_eyes(self):
+        self.scene.play(12, AWAY)
+        self.scene.play(0.5, DESK)
+
+        self.assertFalse(self.scene.eyes.angry)
+
+    def test_lowered_head_alone_does_nothing(self):
+        # Gesenkter Kopf: Drehung auf dem Pi etwa -4 Grad neben geradeaus.
+        self.scene.play(30, DESK - 4)
+        # Ganz tief gesenkt: kein Gesicht mehr, Drehung unbekannt.
+        self.scene.play(30, None)
+
+        self.assertFalse(self.scene.was_angry)
+        # Nichts abgezogen: Lernzeit ist die Zeit bis zum letzten Bild.
+        self.assertEqual(self.scene.status.learning_time, (self.scene.frames - 1) / FPS)
+
+    def test_single_outliers_do_not_trigger(self):
+        for _ in range(20):
+            self.scene.play(1, DESK)
+            self.scene.play(1 / FPS, AWAY)
+
+        self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_single_outliers_do_not_calm_angry_eyes(self):
+        self.scene.play(12, AWAY)
+        self.scene.play(1 / FPS, DESK)
+        self.scene.play(1, AWAY)
+
+        self.assertTrue(self.scene.eyes.angry)
+
+    def test_finishing_calms_the_eyes(self):
+        self.scene.play(12, AWAY)
+        self.scene.companion.finish(self.scene.frames / FPS)
+
+        self.assertFalse(self.scene.eyes.angry)
+
+
+if __name__ == "__main__":
+    unittest.main()

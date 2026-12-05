@@ -23,6 +23,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Gesicht im Live-Bild erkennen")
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
     seconds = parser.parse_args().seconds
+    with create_landmarker() as landmarker:
+        with open_camera() as camera:
+            print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
+            try:
+                report_faces(camera, landmarker, seconds)
+            except KeyboardInterrupt:
+                pass
+
+
+def create_landmarker() -> vision.FaceLandmarker:
+    """Das Gesichtsmodell für das Live-Bild; beendet das Programm, wenn es fehlt."""
     if not MODEL.is_file():
         sys.exit(f"Modell fehlt: {MODEL} (siehe docs/pi-einrichtung.md)")
     options = vision.FaceLandmarkerOptions(
@@ -30,13 +41,7 @@ def main() -> None:
         running_mode=vision.RunningMode.VIDEO,
         output_facial_transformation_matrixes=True,
     )
-    with vision.FaceLandmarker.create_from_options(options) as landmarker:
-        with open_camera() as camera:
-            print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
-            try:
-                report_faces(camera, landmarker, seconds)
-            except KeyboardInterrupt:
-                pass
+    return vision.FaceLandmarker.create_from_options(options)
 
 
 def report_faces(camera, landmarker, seconds: float | None) -> None:

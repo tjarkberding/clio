@@ -57,6 +57,16 @@ Etwa jede Sekunde erscheinen Bildrate, Rechenzeit der Erkennung sowie Nase, Ohre
 
 Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2): im Mittel 14,9 Bilder/s, Erkennung meist 27 bis 30 ms je Bild.
 
+## 6. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
+
+Braucht beide Modelle aus Schritt 3 und 5.
+
+```bash
+.venv/bin/python -m clio
+```
+
+In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen vorerst nur als Text, das Display folgt mit Issue #6. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+
 ## Kopfdrehung
 
 `clio.face` gibt die rohe Kopfdrehung mit aus: 0 zur Kamera, zur eigenen linken Seite positiv, geglättet mit dem Median der letzten 0,5 s. Ohne erkanntes Gesicht ist sie unbekannt.
