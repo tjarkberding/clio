@@ -24,6 +24,8 @@ FACE_ART = ("cat", "pixel", "calm")
 _CREAM = bytes((255, 216, 169))
 _CENTER_X = 80
 _CENTER_Y = 64
+_IRIS_RADIUS = 29
+_INV_SQRT_2 = 2 ** -0.5
 _HALF_WIDTH = 56
 _HALF_HEIGHT = 50
 _CORNER = 30  # Radius der runden Ecken
@@ -99,11 +101,28 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
         if art == "calm":
             return (x / 46) ** 2 + ((y + 11 - (x / 18) ** 2) / 10) ** 2 <= 1
         return _art_is_lit(x, y + 3, art, side)
-    if art == "cat":
-        return (x / 39) ** 2 + (y / 32) ** 2 <= 1 and not (abs(x) < 6 and abs(y) < 19)
-    if art == "calm":
-        return (x / 34) ** 2 + (y / 23) ** 2 <= 1 and not (x * x + y * y < 64)
-    return _art_is_lit(x, y, art, side)
+    if _kit_nova_iris(x, y):
+        return True
+    if art == "pixel":
+        return _stepped_eye(x, y, 55, 40) and not _stepped_eye(x, y, 51, 36)
+    width, height = (56, 42) if art == "cat" else (51, 37)
+    return (x / width) ** 2 + (y / height) ** 2 <= 1 < (x / (width - 3)) ** 2 + (y / (height - 3)) ** 2
+
+
+def _stepped_eye(x: int, y: int, width: int, height: int) -> bool:
+    return (abs(x) <= width and abs(y) <= height - 10) or (abs(x) <= width - 12 and abs(y) <= height)
+
+
+def _kit_nova_iris(x: int, y: int) -> bool:
+    # Eight teardrops share a center. Match the cap and tangent in kit-nova-iris.svg.
+    if x * x + y * y > _IRIS_RADIUS ** 2:
+        return False
+    major, minor = sorted((abs(x) / _IRIS_RADIUS, abs(y) / _IRIS_RADIUS), reverse=True)
+
+    def petal(along: float, across: float) -> bool:
+        return (along <= 0.75 and across <= along * 0.2582) or (along - 0.8) ** 2 + across ** 2 <= 0.04
+
+    return petal(major, minor) or petal((major + minor) * _INV_SQRT_2, (major - minor) * _INV_SQRT_2)
 
 
 def _shift(frame: bytes, x: int, y: int) -> bytes:

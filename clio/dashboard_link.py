@@ -14,6 +14,7 @@ from .learning_unit import Command, Phase, UnitStatus
 
 REPORT_INTERVAL = 0.5
 REQUEST_TIMEOUT = 0.3
+SATISFIED_SECONDS = 2.0
 
 
 @dataclass
@@ -25,6 +26,7 @@ class Block:
     companion: Companion
     observed_at: float
     status: UnitStatus | None = None
+    satisfied_until: float = 0.0
 
     @property
     def learning_seconds(self) -> float:
@@ -83,7 +85,12 @@ class DashboardLink:
         if block and now >= block.deadline:
             self._finish_block(now)
         elif block:
-            block.status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible)
+            status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible)
+            if status.escalation_level > 0:
+                block.satisfied_until = 0.0
+            elif block.status and block.status.escalation_level > 0:
+                block.satisfied_until = now + SATISFIED_SECONDS
+            block.status = status
             block.observed_at = now
             if block.status.working_direction_degrees is not None:
                 self._direction = block.status.working_direction_degrees
@@ -128,7 +135,11 @@ class DashboardLink:
             return EyePhase.ATTENTIVE if awake else EyePhase.CHILL
         if now >= block.deadline or (block.status and block.status.phase is not Phase.LEARNING_BLOCK):
             return EyePhase.CHILL
-        return EyePhase.ANGRY if self._escalation_level() > 0 else EyePhase.ATTENTIVE
+        if self._escalation_level() > 0:
+            return EyePhase.ANGRY
+        if now < block.satisfied_until:
+            return EyePhase.CHILL
+        return EyePhase.ATTENTIVE
 
     def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
         self._eyes.report_level(self._escalation_level())

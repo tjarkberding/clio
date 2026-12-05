@@ -115,10 +115,11 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 67%; height: 28%; margin: 0; border: 0; border-radius: 60% 60% 48% 48%; clip-path: none; background: var(--eye); }
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 59%; }
 .face[data-eye-phase="chill"][data-art="cat"] i::after { display: none; }
-.face[data-eye-phase="attentive"][data-art="cat"] i::before { width: 48%; height: 50%; margin: 0; border-radius: 50%; clip-path: none; }
-.face[data-eye-phase="attentive"][data-art="cat"] i::after { width: 7%; height: 25%; margin: 0; border-radius: 50%; background: #302720; rotate: 0deg; }
-.face[data-eye-phase="attentive"][data-art="calm"] i::before { width: 43%; height: 37%; border: 0; background: var(--eye); }
-.face[data-eye-phase="attentive"][data-art="calm"] i::after { display: block; width: 11%; height: 13%; }
+.face[data-eye-phase="attentive"] i::before { box-sizing: border-box; width: 73%; height: 72%; margin: 0; border: 2px solid var(--eye); border-radius: 50%; clip-path: none; background: transparent; rotate: 0deg; }
+.face[data-eye-phase="attentive"][data-art="pixel"] i::before { border-radius: 3px; }
+.face[data-eye-phase="attentive"][data-art="calm"] i::before { width: 66%; height: 66%; }
+.face[data-eye-phase="attentive"] i::after,
+.face[data-eye-phase="attentive"] i + i::after { display: block; position: absolute; inset: 21% 27%; width: auto; height: auto; margin: 0; border-radius: 0; rotate: 0deg; background: var(--eye); mask: url("/kit-nova-iris.svg") center / contain no-repeat; }
 .face[data-active="off"] i::before, .face[data-active="off"] i::after { opacity: 0; }
 .mini-face { margin: 16px 0 8px; }
 
@@ -129,9 +130,9 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 /* Pane positions are registered to the glass corners in the full Revision B render. */
 .preview-face i { position: absolute; left: 22.36%; top: 43.36%; width: 15%; height: 19.82%; border-radius: 6%; background: linear-gradient(155deg, #3e4452, #50596b); transform: skewY(11.5deg); transform-origin: top left; }
 .preview-face i + i { left: 49.44%; top: 51.17%; width: 15.07%; height: 20.02%; transform: skewY(11.2deg); }
-.preview-face[data-art="pixel"] i::before { width: 50%; height: 37%; }
-.preview-face[data-art="pixel"] i::after { width: 10%; height: 24%; }
-.preview-face[data-art="calm"] i::before { width: 46%; height: 28%; }
+.preview-face[data-art="pixel"]:not([data-eye-phase="attentive"]) i::before { width: 50%; height: 37%; }
+.preview-face[data-art="pixel"]:not([data-eye-phase="attentive"]) i::after { width: 10%; height: 24%; }
+.preview-face[data-art="calm"]:not([data-eye-phase="attentive"]) i::before { width: 46%; height: 28%; }
 .preview-face[data-active="off"] i { background: linear-gradient(155deg, #2d313c, #3b4250); }
 .preview-card .button { margin-top: 14px; }
 .paper-ball { opacity: 0; position: absolute; left: 56%; top: 62%; width: 20px; height: 19px; background: #fffdf8; box-shadow: inset -3px -4px 6px #b49b87; clip-path: polygon(20% 0, 66% 4%, 98% 24%, 100% 64%, 73% 99%, 34% 94%, 3% 70%, 0 36%); pointer-events: none; }
