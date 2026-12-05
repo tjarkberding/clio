@@ -37,7 +37,7 @@ curl -L --fail -o models/face_landmarker.task https://storage.googleapis.com/med
 .venv/bin/python -m clio.face
 ```
 
-Etwa jede Sekunde erscheint eine Zeile wie `Gesicht: ja    (15/15 Bildern, 15.0 Bilder/s)`. `Strg+C` beendet, mit `--seconds 30` endet das Programm von selbst. Es speichert und überträgt keine Bilder.
+Etwa jede halbe Sekunde erscheint eine Zeile wie `Gesicht: ja    (8/8 Bildern, 15.0 Bilder/s)  Kopfdrehung   +3.7 Grad (roh   +3.5 Grad)`. `Strg+C` beendet, mit `--seconds 30` endet das Programm von selbst. Es speichert und überträgt keine Bilder.
 
 ## 5. Pose-Punkte
 
@@ -56,6 +56,24 @@ Starten:
 Etwa jede Sekunde erscheinen Bildrate, Rechenzeit der Erkennung sowie Nase, Ohren und Schultern. Beim Beenden folgt die mittlere Bildrate. Die Kamera liefert höchstens 15 Bilder pro Sekunde.
 
 Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2): im Mittel 14,9 Bilder/s, Erkennung meist 27 bis 30 ms je Bild.
+
+## Kopfdrehung
+
+`clio.face` gibt die rohe Kopfdrehung mit aus: 0 zur Kamera, zur eigenen linken Seite positiv, geglättet mit dem Median der letzten 0,5 s. Ohne erkanntes Gesicht ist sie unbekannt.
+
+Sie kommt aus der Kopflage des Gesichtsmodells, nicht aus den Pose-Ohrpunkten (Vorversuch #17). Vergleich auf dem Pi am 05.12.2026 (eine Person, Abweichung von geradeaus):
+
+| Bewegung | Pose-Ohrpunkte | Gesichtsmodell |
+| --- | --- | --- |
+| nach rechts | 0 Grad | -44 Grad |
+| Kopf gesenkt | -5 Grad (früherer Lauf: bis etwa -27) | -4 Grad, Streuung etwa 3 Grad |
+| sehr weit nach links | kurz +25 Grad | kein Gesicht, unbekannt |
+
+Eine normale Drehung nach links funktioniert laut Handtest; Zahlen dazu gibt es nicht. Wer so weit dreht, dass das Gesicht nicht mehr erkannt wird, gilt als unbekannt und damit nicht als abgelenkt.
+
+Beide Modelle zusammen: 15 Bilder/s, Pose 27 ms, Gesicht 17 ms je Bild.
+
+Die Kamera steht auf unserem Aufbau auf dem Kopf; `clio/camera.py` dreht das Bild (`UPSIDE_DOWN`). Steht sie aufrecht, dort auf `False` setzen.
 
 ## Wenn es nicht geht
 

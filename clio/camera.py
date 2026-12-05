@@ -14,6 +14,8 @@ import numpy as np
 
 SIZE = (640, 480)
 FPS = 15
+# Die Kamera steht wegen des Kabels auf dem Kopf.
+UPSIDE_DOWN = True
 TIMEOUT = timedelta(seconds=5)
 
 
@@ -23,11 +25,14 @@ class Camera:
         self.usb_speed = usb_speed  # "SUPER" ist USB 3, "HIGH" nur USB 2
 
     def read(self) -> np.ndarray:
-        """Wartet auf das nächste Bild und liefert es als RGB-Array."""
+        """Wartet auf das nächste Bild und liefert es aufrecht als RGB-Array."""
         frame = self._queue.get(TIMEOUT)
         if not isinstance(frame, dai.ImgFrame):  # None nach Ablauf der Wartezeit
             raise RuntimeError("Die Kamera liefert kein Bild mehr.")
-        return cv2.cvtColor(frame.getCvFrame(), cv2.COLOR_BGR2RGB)
+        image = frame.getCvFrame()
+        if UPSIDE_DOWN:
+            image = cv2.rotate(image, cv2.ROTATE_180)
+        return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
 
 @contextmanager

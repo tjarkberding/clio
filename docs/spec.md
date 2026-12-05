@@ -54,7 +54,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 - Bilder bleiben auf dem Pi (ADR 0002). Internet ist sonst erlaubt.
 
 **Module**
-- **Erkennung:** öffnet die Kamera einmal, gibt jedes Bild an alle Erkennungsteile und macht daraus Momentbeobachtungen. Sie kennt keine Schwellen und keine Lerneinheit. Teile: Pose (anwesend, rohe Kopfdrehung; die Arbeitsrichtung legt die Lernlogik fest und rechnet relativ dazu), Gesicht und Augen (Lidschluss, Blickrichtung), Objekte (Handy).
+- **Erkennung:** öffnet die Kamera einmal, gibt jedes Bild an alle Erkennungsteile und macht daraus Momentbeobachtungen. Sie kennt keine Schwellen und keine Lerneinheit. Teile: Pose (anwesend), Gesicht und Augen (rohe Kopfdrehung, Lidschluss, Blickrichtung; die Arbeitsrichtung legt die Lernlogik fest und rechnet relativ dazu), Objekte (Handy).
 - **Lernlogik:** nimmt Beobachtungen mit Zeitstempel und Befehle (Start, Ende) entgegen und liefert Phase, laufende Ablenkung mit Anlass, Eskalationsstufe und Lernzeit. Die Zeit wird von außen übergeben.
 - **Ausgabe:** setzt die Eskalationsstufe in Companion-Augen, Ansage und Licht um.
 - **Bedienung:** Button und Dashboard erzeugen dieselben Befehle.
@@ -107,7 +107,7 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 - Handy auf dem Tisch oder zurückgelehnte Person können außerhalb des Bildes liegen: am echten Platz prüfen.
 - Lidschluss und besonders Blickrichtung sind unsicher.
 - Der Autofokus kann während der Erkennung nachregeln; notfalls fest einstellen.
-- Kopfdrehung aus Pose-Punkten kann stark rauschen; Ausweichweg ist die Kopflage aus dem Gesichtsmodell.
+- Die Kopfdrehung kommt aus der Kopflage des Gesichtsmodells, weil die Pose-Ohrpunkte auf dem Pi versagt haben. Bei sehr weit gedrehtem Kopf wird kein Gesicht erkannt; die Drehung ist dann unbekannt.
 
 **Offen**
 - Genaue Definition und Abbruchgrenze für die Blickrichtung
