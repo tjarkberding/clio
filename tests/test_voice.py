@@ -176,8 +176,22 @@ class AgentVoiceTest(unittest.TestCase):
             {"type": "contextual_update", "text": "remaining_seconds: 60"},
         ])
         sent = b"".join(base64.b64decode(event["user_audio_chunk"]) for event in connection.sent[3:])
-        self.assertEqual(sent, question + bytes(48000))
+        self.assertEqual(sent, question + bytes(96000))
         self.assertEqual(answer, VoiceAnswer(b"abcd", "Wie lange?", "Noch eine Minute."))
+
+    @patch("clio.server.realtime_voice.AGENT_AUDIO_TAIL", 0)
+    @patch("clio.server.realtime_voice.AGENT_REPLY_QUIET", 0.01)
+    def test_returns_audio_when_the_final_transcript_arrives_without_a_completion_event(self):
+        connection = Connection([
+            {"type": "conversation_initiation_metadata", "conversation_initiation_metadata_event": {
+                "user_input_audio_format": "pcm_24000", "agent_output_audio_format": "pcm_24000"}},
+            {"type": "agent_response", "agent_response_event": {"agent_response": "Mrrp."}},
+            {"type": "audio", "audio_event": {"audio_base_64": "YWI="}},
+        ])
+        answer = request_agent_answer("test_key", "agent_example", bytes(4800), "context", lambda: True,
+                                     request=lambda *_: json.dumps({"signed_url": self.signed_url}).encode(),
+                                     connect=lambda *_: connection)
+        self.assertEqual(answer, VoiceAnswer(b"ab", "", "Mrrp."))
 
     def test_rejects_signed_urls_outside_elevenlabs_before_opening_a_socket(self):
         connect = Mock()

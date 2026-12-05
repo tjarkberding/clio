@@ -18,6 +18,8 @@ REALTIME_URL = "wss://api.elevenlabs.io/v1/convai/realtime"
 SIGNED_URL = "https://api.elevenlabs.io/v1/convai/conversation/get-signed-url"
 AGENT_AUDIO_FORMAT = "pcm_24000"
 BYTES_PER_SECOND = 24000 * 2
+AGENT_AUDIO_TAIL = 2 * BYTES_PER_SECOND
+AGENT_REPLY_QUIET = 1.6
 MAX_QUESTION = 20 * BYTES_PER_SECOND
 MAX_ANSWER = 20 * BYTES_PER_SECOND
 MAX_EVENT = 256 * 1024
@@ -238,8 +240,8 @@ def _signed_agent_url(api_key: str, agent_id: str, guard, request) -> str:
     raise RuntimeError("Invalid ElevenLabs signed conversation URL")
 
 
-def _agent_events(connection, guard):
-    while event := _receive(connection, guard, guard.deadline):
+def _agent_events(connection, guard, until):
+    while event := _receive(connection, guard, until):
         if event["type"] == "ping":
             _send(connection, guard, {"type": "pong", "event_id": _event_data(event, "ping_event").get("event_id")})
         else:
@@ -249,6 +251,60 @@ def _agent_events(connection, guard):
 def _event_data(event: dict, key: str) -> dict:
     value = event.get(key)
     return value if isinstance(value, dict) else {}
+
+
+def _stream_agent_question(connection, guard, question):
+    # Send the recording at microphone speed, including silence for remote turn detection.
+    audio = question + bytes(AGENT_AUDIO_TAIL)
+    chunk = BYTES_PER_SECOND // 10
+    for offset in range(0, len(audio), chunk):
+        packet = audio[offset:offset + chunk]
+        next_packet = time.monotonic() + len(packet) / BYTES_PER_SECOND
+        _send(connection, guard, {"user_audio_chunk": base64.b64encode(packet).decode()})
+        yield from _agent_events(connection, guard, min(guard.deadline, next_packet))
+
+
+def _collect_agent_reply(connection, guard, question) -> VoiceAnswer:
+    answer = VoiceAnswer()
+    pcm = bytearray()
+    completed = False
+    last_audio = 0.0
+
+    def collect(event: dict) -> None:
+        nonlocal completed, last_audio
+        kind = event["type"]
+        if kind == "audio":
+            data = _decode(_event_data(event, "audio_event").get("audio_base_64"), len(pcm))
+            pcm.extend(data)
+            if data:
+                last_audio = time.monotonic()
+        elif kind in ("user_transcript", "agent_response"):
+            key = "user_transcription_event" if kind == "user_transcript" else "agent_response_event"
+            transcript = _event_data(event, key).get(kind)
+            if isinstance(transcript, str) and len(transcript.encode()) <= MAX_TRANSCRIPT:
+                if kind == "user_transcript":
+                    answer.question_text = transcript
+                else:
+                    answer.answer_text = transcript
+        elif kind == "agent_response_complete":
+            completed = True
+
+    for event in _stream_agent_question(connection, guard, question):
+        collect(event)
+
+    while not (completed and pcm):
+        # Some voice sessions send the final transcript and audio without a completion event.
+        quiet_at = last_audio + AGENT_REPLY_QUIET if answer.answer_text and pcm else guard.deadline
+        event = next(_agent_events(connection, guard, min(guard.deadline, quiet_at)), None)
+        if event is None:
+            break
+        collect(event)
+
+    guard.check()
+    if not pcm or len(pcm) % 2:
+        raise RuntimeError("ElevenLabs did not complete an audio reply")
+    answer.pcm = bytes(pcm)
+    return answer
 
 
 def request_agent_answer(api_key: str, agent_id: str, question: bytes, context: str, allowed,
@@ -263,8 +319,7 @@ def request_agent_answer(api_key: str, agent_id: str, question: bytes, context: 
     url = _signed_agent_url(api_key, agent_id, guard, request)
     with connect(url, None, guard.remaining(CONNECT_TIMEOUT)) as connection:
         _send(connection, guard, {"type": "conversation_initiation_client_data"})
-        events = _agent_events(connection, guard)
-        for event in events:
+        for event in _agent_events(connection, guard, guard.deadline):
             if event["type"] == "conversation_initiation_metadata":
                 formats = _event_data(event, "conversation_initiation_metadata_event")
                 if (formats.get("user_input_audio_format") != AGENT_AUDIO_FORMAT
@@ -275,30 +330,4 @@ def request_agent_answer(api_key: str, agent_id: str, question: bytes, context: 
             raise RuntimeError("ElevenLabs did not initialize the agent session")
 
         _send(connection, guard, {"type": "contextual_update", "text": context})
-        # A final second of silence lets the agent detect the end of the recorded speech.
-        audio = question + bytes(BYTES_PER_SECOND)
-        chunk = BYTES_PER_SECOND // 10
-        for offset in range(0, len(audio), chunk):
-            _send(connection, guard, {"user_audio_chunk": base64.b64encode(audio[offset:offset + chunk]).decode()})
-
-        answer = VoiceAnswer()
-        pcm = bytearray()
-        for event in events:
-            kind = event["type"]
-            if kind == "audio":
-                pcm += _decode(_event_data(event, "audio_event").get("audio_base_64"), len(pcm))
-            elif kind in ("user_transcript", "agent_response"):
-                key = "user_transcription_event" if kind == "user_transcript" else "agent_response_event"
-                transcript = _event_data(event, key).get(kind)
-                if isinstance(transcript, str) and len(transcript.encode()) <= MAX_TRANSCRIPT:
-                    if kind == "user_transcript":
-                        answer.question_text = transcript
-                    else:
-                        answer.answer_text = transcript
-            elif kind == "agent_response_complete":
-                guard.check()
-                if not pcm or len(pcm) % 2:
-                    raise RuntimeError("ElevenLabs did not complete an audio reply")
-                answer.pcm = bytes(pcm)
-                return answer
-    raise RuntimeError("Voice request timed out")
+        return _collect_agent_reply(connection, guard, question)
