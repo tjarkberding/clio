@@ -56,7 +56,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 
 **Module**
 - **Erkennung:** öffnet die Kamera einmal, gibt jedes Bild an alle Erkennungsteile und macht daraus Momentbeobachtungen. Sie kennt keine Schwellen und keine Lerneinheit. Teile: Pose (anwesend), Gesicht und Augen (rohe Kopfdrehung, Lidschluss, Blickrichtung; die Arbeitsrichtung legt die Lernlogik fest und rechnet relativ dazu), Objekte (Handy).
-- **Lernlogik:** nimmt Beobachtungen mit Zeitstempel und Befehle (Start, Ende) entgegen und liefert Phase, laufende Ablenkung mit Anlass, Eskalationsstufe und Lernzeit. Die Zeit wird von außen übergeben.
+- **Lernlogik:** nimmt Beobachtungen mit Zeitstempel und Befehle (Start, Ende) entgegen und liefert Phase, laufende Ablenkung mit Anlass, Eskalationsstufe, Lernzeit, die Zeit aller Lernblöcke und die Zeitleiste der Ablenkungen. Die Zeit wird von außen übergeben (`LearningUnit` in `clio/learning_unit.py`).
 - **Ausgabe:** setzt die Eskalationsstufe in Companion-Augen, Ansage und Licht um.
 - **Bedienung:** Button und Dashboard erzeugen dieselben Befehle.
 - **Dashboard:** vom Pi ausgelieferte Webseite mit Live-Status, Lernzeit und Zeitleiste, ohne Kamerabild.
@@ -68,12 +68,16 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 
 **Regeln**
 - Lernzeit ist die Zeit aller Lernblöcke abzüglich Ablenkung und Abwesenheit.
+- Nach dem Start wechseln Lernblock (25 min) und Pause (5 min), bis das Ende kommt. Start während einer Lerneinheit und Ende ohne eine werden ignoriert. Ein neuer Start beginnt bei null.
+- Mit dem Lernblock endet auch die laufende Unterbrechung; unter der Toleranzschwelle zählt sie nicht.
+- Zeitleiste: je Ablenkung (auch Abwesenheit) Beginn, Ende und Anlass. Wechselte der Anlass, steht dort der, der am längsten gemeldet wurde. Bei einer laufenden ist das Ende noch offen.
+- Demo-Modus (`--demo`): Lernblock 2 min, Pause 30 s, Toleranzschwelle 5 s, Leiter bei 5, 10 und 20 s (Startwerte, noch nicht geprobt). Einzelne Werte lassen sich beim Start überschreiben.
 - Toleranzschwelle 10 s, Leiter bei 10, 20 und 40 s; alle Werte einstellbar.
 - Eine Unterbrechung ist die laufende Zeit mit erkanntem Anlass, auch unter der Toleranzschwelle. Wechselt der Anlass, läuft sie weiter. Sie endet sofort, wenn alle erkannten Anlässe klar verneint sind.
 - Kurze Lücken (Startwert 2 s, einstellbar), damit eine flackernde Erkennung die Leiter nicht ständig zurücksetzt: Wird kein Anlass mehr erkannt, aber mindestens einer ist nur unbekannt, ruht die Unterbrechung und die Eskalationsstufe steigt nicht. Wird innerhalb der Lücke wieder ein Anlass erkannt, zählt die Lücke mit zur Unterbrechung. Sonst endet die Unterbrechung am Beginn der Lücke, und die Lücke zählt als Lernzeit.
 - Weggedrehter Kopf außer Sicht (ADR 0006): Ist die Kopfdrehung unbekannt, während die Person anwesend ist, und war die zuletzt bekannte Kopfdrehung weggedreht oder zeigen mindestens zwei der letzten fünf Bilder mit Gesicht den Kopf weggedreht, zählt der Kopf weiter als weggedreht, bis wieder eine Kopfdrehung in Arbeitsrichtung vorliegt.
 - Augen geschlossen und Kopf aufrecht: Median der letzten 0,5 s; geschlossen ab einem Lidschlusswert von 0,5 beim offeneren Auge, aufrecht bis 15 Grad gesenkt gegen die Kamera (Startwerte, am Pi erst in einem kurzen Lauf geprüft).
-- Arbeitsrichtung: Median der Kopfdrehung aus den ersten 3 s (einstellbar). War die Kopfdrehung dabei in weniger als der Hälfte der Beobachtungen oder weniger als fünfmal bekannt, beginnt die Messung von vorn. Solange gemessen wird, zählt Kopfdrehung nicht, alles andere schon.
+- Arbeitsrichtung: Median der Kopfdrehung aus den ersten 3 s nach dem Start (einstellbar), gültig für die ganze Lerneinheit; kam im Lernblock keine zustande, wird im nächsten neu gemessen. War die Kopfdrehung dabei in weniger als der Hälfte der Beobachtungen oder weniger als fünfmal bekannt, beginnt die Messung von vorn. Solange gemessen wird, zählt Kopfdrehung nicht, alles andere schon.
 - Ansagen sind vorab mit ElevenLabs erzeugte Audiodateien.
 - Es werden keine Daten über mehrere Tage benötigt.
 
@@ -117,4 +121,4 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Offen**
 - Blickrichtung nur, falls nach dem Lidschluss Zeit bleibt; sonst bleibt „Blick abgewandt“ unbekannt
 - Spätester Termin für den Druckauftrag des Gehäuses
-- Verkürzte Zeiten im Demo-Modus
+- Verkürzte Zeiten im Demo-Modus proben

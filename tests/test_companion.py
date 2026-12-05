@@ -2,7 +2,8 @@ import unittest
 
 from clio.companion import Companion
 from clio.console_companion_eyes import ConsoleCompanionEyes
-from clio.learning import Reason
+from clio.learning import Reason, Settings
+from clio.learning_unit import Command, Phase
 
 FPS = 15
 DESK = 5.0  # rohe Kopfdrehung beim Blick in die Arbeitsrichtung
@@ -16,9 +17,10 @@ LOWERED = 35.0
 class Scene:
     """Spielt Kamerabilder mit simulierter Zeit ab."""
 
-    def __init__(self):
+    def __init__(self, settings=Settings(), **thresholds):
         self.companion_eyes = ConsoleCompanionEyes(write=lambda line: None)
-        self.companion = Companion(0.0, self.companion_eyes)
+        self.companion = Companion(self.companion_eyes, settings, **thresholds)
+        self.companion.command(Command.START, 0.0)
         self.frames = 0
         self.status = None
         self.was_angry = False
@@ -151,7 +153,7 @@ class CompanionTest(unittest.TestCase):
 
     def test_finishing_calms_the_companion_eyes(self):
         self.scene.play(12, AWAY)
-        self.scene.companion.finish(self.scene.frames / FPS)
+        self.scene.companion.command(Command.END, self.scene.frames / FPS)
 
         self.assertFalse(self.scene.companion_eyes.angry)
 
@@ -191,6 +193,33 @@ class CompanionTest(unittest.TestCase):
 
         self.assertFalse(self.scene.companion_eyes.angry)
         self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_the_pause_calms_the_companion_eyes_and_counts_nothing(self):
+        scene = Scene(Settings(block_duration=20, pause_duration=10))
+        scene.play(20, DESK, present=False)
+        self.assertTrue(scene.companion_eyes.angry)
+
+        scene.play(9, None, present=False)
+
+        self.assertEqual(scene.status.phase, Phase.PAUSE)
+        self.assertFalse(scene.companion_eyes.angry)
+        self.assertEqual(scene.status.escalation_level, 0)
+
+    def test_the_timeline_names_the_distraction(self):
+        turned = self.scene.frames / FPS
+        self.scene.play(12, AWAY)
+        self.scene.play(1, DESK)
+
+        (distraction,) = self.scene.companion.timeline(self.scene.frames / FPS)
+
+        self.assertEqual(distraction.reason, Reason.HEAD_TURNED)
+        self.assertAlmostEqual(distraction.start, turned, delta=0.5)
+
+    def test_eye_thresholds_can_be_configured(self):
+        scene = Scene(min_closed_score=0.9)
+        scene.play(15, DESK, lids=SHUT, lowered=UPRIGHT)
+
+        self.assertFalse(scene.was_angry)
 
 
 if __name__ == "__main__":

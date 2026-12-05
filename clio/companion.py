@@ -3,23 +3,38 @@
 Läuft ohne Kamera und MediaPipe.
 """
 
-from .eyes import EyeSmoother
+from .eyes import MAX_LOWERED_DEGREES, MIN_CLOSED_SCORE, EyeSmoother
 from .head_yaw import YawSmoother
-from .learning import Learning, Settings, Status
+from .learning import Distraction, Settings
+from .learning_unit import Command, LearningUnit, UnitStatus
 from .observation import Observation
 
 
 class Companion:
-    """Der Companion während eines Lernblocks ab start.
+    """Der Companion; eine Lerneinheit läuft erst nach Command.START.
 
-    companion_eyes bietet update(escalation_level) und wird nach jedem Bild aufgerufen.
+    companion_eyes bietet update(escalation_level) und wird nach jedem Bild und
+    jedem Befehl aufgerufen.
     """
 
-    def __init__(self, start: float, companion_eyes, settings: Settings = Settings()):
+    def __init__(
+        self,
+        companion_eyes,
+        settings: Settings = Settings(),
+        min_closed_score: float = MIN_CLOSED_SCORE,
+        max_lowered_degrees: float = MAX_LOWERED_DEGREES,
+    ):
         self._companion_eyes = companion_eyes
-        self._learning = Learning(start, settings)
+        self._unit = LearningUnit(settings)
         self._smoother = YawSmoother()
-        self._eyes = EyeSmoother()
+        self._eyes = EyeSmoother(min_closed_score, max_lowered_degrees)
+
+    def command(self, command: Command, now: float) -> UnitStatus:
+        """Nimmt einen Befehl von Button oder Dashboard."""
+        return self._show(self._unit.command(command, now))
+
+    def timeline(self, now: float) -> list[Distraction]:
+        return self._unit.timeline(now)
 
     def frame(
         self,
@@ -28,12 +43,12 @@ class Companion:
         head_yaw_degrees: float | None,
         eye_closure: float | None = None,
         head_lowered_degrees: float | None = None,
-    ) -> Status:
+    ) -> UnitStatus:
         """Nimmt, was die Erkennung in einem Bild gesehen hat; alle Werte ungeglättet."""
         eyes_closed, head_upright = self._eyes.add(now, eye_closure, head_lowered_degrees)
         smoothed = self._smoother.add(now, head_yaw_degrees)
         lost = head_yaw_degrees is None
-        status = self._learning.observe(
+        status = self._unit.observe(
             Observation(
                 now,
                 present=present,
@@ -43,11 +58,8 @@ class Companion:
                 head_upright=head_upright,
             )
         )
-        self._companion_eyes.update(status.escalation_level)
-        return status
+        return self._show(status)
 
-    def finish(self, now: float) -> Status:
-        """Beendet den Lernblock; die Companion-Augen werden wieder ruhig."""
-        status = self._learning.finish(now)
+    def _show(self, status: UnitStatus) -> UnitStatus:
         self._companion_eyes.update(status.escalation_level)
         return status

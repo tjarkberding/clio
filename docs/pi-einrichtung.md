@@ -67,7 +67,15 @@ Braucht beide Modelle aus Schritt 3 und 5 und die [Displays](#displays-mit-den-c
 .venv/bin/python -m clio
 ```
 
-In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung, Anlass, Lernzeit, Bildrate, Lidschluss und Neigung. Auch [geschlossene Augen bei aufrechtem Kopf](#lidschluss) machen die Companion-Augen nach 10 s böse. `Strg+C` beendet und nennt die Lernzeit.
+Die Lerneinheit beginnt mit dem ersten Bild (einen Button gibt es noch nicht, #10). In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung, Anlass, Lernzeit, Bildrate, Lidschluss und Neigung. Auch [geschlossene Augen bei aufrechtem Kopf](#lidschluss) machen die Companion-Augen nach 10 s böse. `Strg+C` beendet die Lerneinheit und nennt die Ablenkungen und die Lernzeit.
+
+Nach 25 min Lernblock folgen 5 min Pause, in der nichts zählt; die Zeile beginnt mit `Lernblock` oder `Pause`. Für die Vorführung verkürzt der Demo-Modus die Zeiten (Lernblock 2 min, Pause 30 s, Leiter bei 5, 10 und 20 s):
+
+```bash
+.venv/bin/python -m clio --demo
+```
+
+Zeiten und Schwellen lassen sich einzeln einstellen, auch zusammen mit `--demo`, zum Beispiel `--head-turn-threshold 30 --max-lowered 20`. Alle Optionen zeigt `.venv/bin/python -m clio --help`. Die neuen Phasen und Optionen sind noch nicht am Pi geprüft.
 
 Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
 
