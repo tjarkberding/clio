@@ -1,4 +1,4 @@
-"""Der Companion im Live-Bild: Kopf wegdrehen macht die Companion-Augen böse.
+"""Der Companion im Live-Bild: Kopf wegdrehen oder Weggehen macht die Companion-Augen böse.
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60]
 Strg+C beendet. Die Companion-Augen erscheinen auf den Displays und als Text;

@@ -36,7 +36,7 @@ class Settings:
     # None: Die Lernlogik misst die Arbeitsrichtung zu Beginn selbst.
     working_direction_degrees: float | None = None
     working_direction_duration: float = 3.0  # Sekunden je Messung
-    # Startwert aus dem Pose-Vorversuch (Issue #17), am Aufbau nachstellen.
+    # Startwert, am Pi mit dem Gesichtsmodell geprüft (#7); am Aufbau nachstellen.
     head_turn_threshold_degrees: float = 20.0
 
     def __post_init__(self):
