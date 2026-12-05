@@ -51,7 +51,7 @@ case "${1:-}" in
         systemctl --user list-units --all "clio-*" --no-pager
         ;;
     logs)
-        journalctl --user -f -n 50 -u clio-dashboard -u clio-companion
+        journalctl -f -n 50 --user-unit clio-dashboard --user-unit clio-companion
         ;;
     *)
         echo "Aufruf: $0 start [--demo] | stop | status | logs"
