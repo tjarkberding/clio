@@ -104,6 +104,19 @@ class CompanionTest(unittest.TestCase):
 
         self.assertFalse(self.scene.was_angry)
 
+    def test_quick_turn_that_loses_the_face_at_once_makes_the_companion_eyes_angry(self):
+        # Zügig über die Schulter: nur zwei weggedrehte Bilder, dann kein Gesicht mehr.
+        self.scene.play(2 / FPS, AWAY)
+        self.scene.play(11, None)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_a_single_outlier_before_the_face_is_lost_does_nothing(self):
+        self.scene.play(1 / FPS, AWAY)
+        self.scene.play(30, None)
+
+        self.assertFalse(self.scene.was_angry)
+
     def test_finishing_calms_the_companion_eyes(self):
         self.scene.play(12, AWAY)
         self.scene.companion.finish(self.scene.frames / FPS)

@@ -80,10 +80,11 @@ class Learning:
     sie: Wird innerhalb von unknown_gap wieder ein Anlass erkannt, läuft sie
     samt Lücke weiter. Sonst endet sie dort, wo die Lücke begann.
 
-    Ausnahme beim Kopf: War er zuletzt weggedreht und ist die Kopfdrehung nun
-    unbekannt, während die Person da ist, gilt er weiter als weggedreht. Wer so
-    weit dreht, dass kein Gesicht mehr erkannt wird, bleibt so abgelenkt, bis
-    wieder eine Kopfdrehung in Arbeitsrichtung vorliegt (ADR 0006).
+    Ausnahme beim Kopf: Ist die Kopfdrehung unbekannt, während die Person da
+    ist, gilt der Kopf als weggedreht, wenn er es zuletzt war oder die letzten
+    Bilder vor dem Verlust des Gesichts es zeigen. Wer so weit dreht, dass kein
+    Gesicht mehr erkannt wird, bleibt so abgelenkt, bis wieder eine Kopfdrehung
+    in Arbeitsrichtung vorliegt (ADR 0006).
 
     Ohne vorgegebene Arbeitsrichtung wird sie ab start gemessen: der Median der
     Kopfdrehung über working_direction_duration. War die Kopfdrehung dabei in
@@ -116,7 +117,7 @@ class Learning:
         if self._direction is None:
             self._measure_direction(now, observation.head_yaw_degrees)
         verdicts = self._judge(observation)
-        self._keep_head_turned(verdicts)
+        self._keep_head_turned(verdicts, observation.head_yaw_before_loss_degrees)
         detected = [reason for reason, verdict in verdicts.items() if verdict]
         self._open = {r for r in self._open if verdicts[r] is not False} | set(detected)
         if detected:
@@ -173,13 +174,18 @@ class Learning:
         )
         return self._final
 
-    def _keep_head_turned(self, verdicts: dict[Reason, bool | None]) -> None:
+    def _keep_head_turned(
+        self, verdicts: dict[Reason, bool | None], before_loss: float | None
+    ) -> None:
         """Ein weggedrehter Kopf bleibt es, solange die Person da und er nicht zu sehen ist."""
         head = verdicts[Reason.HEAD_TURNED]
         if head is not None:
             self._head_was_turned = head
-        elif self._head_was_turned and verdicts[Reason.ABSENT] is False:
-            verdicts[Reason.HEAD_TURNED] = True
+        elif verdicts[Reason.ABSENT] is False:
+            if self._head_turned(before_loss):
+                self._head_was_turned = True
+            if self._head_was_turned:
+                verdicts[Reason.HEAD_TURNED] = True
 
     def _measure_direction(self, now: float, yaw: float | None) -> None:
         """Sammelt die Kopfdrehung und legt nach Ablauf der Messung die Richtung fest."""

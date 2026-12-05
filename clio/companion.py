@@ -21,11 +21,14 @@ class Companion:
 
     def frame(self, now: float, present: bool | None, head_yaw_degrees: float | None) -> Status:
         """Nimmt, was die Erkennung in einem Bild gesehen hat; Kopfdrehung ungeglättet."""
+        smoothed = self._smoother.add(now, head_yaw_degrees)
+        lost = head_yaw_degrees is None
         status = self._learning.observe(
             Observation(
                 now,
                 present=present,
-                head_yaw_degrees=self._smoother.add(now, head_yaw_degrees),
+                head_yaw_degrees=smoothed,
+                head_yaw_before_loss_degrees=self._smoother.last_seen() if lost else None,
             )
         )
         self._companion_eyes.update(status.escalation_level)
