@@ -3,6 +3,7 @@
 import base64
 import json
 import tempfile
+import threading
 import unittest
 import wave
 from pathlib import Path
@@ -11,7 +12,7 @@ from unittest.mock import Mock, patch
 from clio.server.listening import record_question, wait_for_wake_word
 from clio.server.realtime_voice import VoiceAnswer, request_agent_answer, request_voice_answer
 from clio.server.voice_playback import VoicePlayback
-from clio.server.voice_questions import VoiceQuestions, answer_question, read_api_key
+from clio.server.voice_questions import PreviousTurn, VoiceQuestions, read_api_key
 
 SECOND = 48000  # Bytes je Sekunde Ton
 
@@ -61,6 +62,17 @@ class WakeWordTest(unittest.TestCase):
     def test_ignores_other_speech_and_unsure_matches(self):
         self.assertIsNone(self.hear(("[unk]", 1.0, 1.0), ("clio", 2.0, 1.0)))
         self.assertIsNone(self.hear(("hey", 1.0, 1.0), ("clio", 2.0, 0.5)))
+
+    def test_finishes_a_wake_word_that_started_before_the_reply_was_ready(self):
+        recognizer = Recognizer({2: result(("hey", 0.6, 1.0), ("clio", 1.6, 1.0))})
+        recognizer.PartialResult = lambda: '{"partial":"hey"}'
+        self.assertIsNotNone(wait_for_wake_word(seconds(2), recognizer, lambda: True,
+                                               reply_ready=lambda: recognizer.fed >= 1))
+
+    def test_does_not_wait_after_a_ready_reply_during_silence(self):
+        read = Mock()
+        self.assertIsNone(wait_for_wake_word(read, Recognizer(), lambda: True, reply_ready=lambda: True))
+        read.assert_not_called()
 
 
 class QuestionTest(unittest.TestCase):
@@ -288,69 +300,93 @@ class WakeOnlyTest(unittest.TestCase):
         questions._stopping = Mock()
 
         with patch("builtins.print"):
-            self.assertIsNone(questions._hear("default", Mock(), None))
+            self.assertIsNone(questions._turn("default", Mock(), None, Mock(), (), False))
 
         questions._dashboard.begin_voice_question.assert_not_called()
         recorder.return_value.close.assert_called_once()
 
 
 class AnswerTest(unittest.TestCase):
-    def test_one_question_from_audio_to_playback(self):
-        dashboard = Mock()
-        dashboard.state.return_value = {
-            "timer": {"phase": "focus", "remainingSeconds": 60},
-            "stats": {"demo": True, "todaySeconds": 5, "weekSeconds": 5}}
-        ask = Mock(return_value=VoiceAnswer(b"ab", "Frage", "Antwort"))
-
-        previous = answer_question(dashboard, b"\0\0", ask, (), lambda: True)
-
-        self.assertIn('"focus_seconds_today": 0', ask.call_args.args[1])
-        dashboard.speak_voice_answer.assert_called_once_with(b"ab")
-        dashboard.end_voice_question.assert_called_once_with(False)
-        self.assertEqual((previous.question, previous.answer), ("Frage", "Antwort"))
-
-    def test_conversation_listens_after_playback_and_retains_context_until_silence(self):
-        questions = VoiceQuestions.__new__(VoiceQuestions)
-        questions._dashboard = dashboard = Mock()
-        questions._allowed = lambda: True
-        questions._listening = lambda: True
-        dashboard.state.return_value = {
+    def setUp(self):
+        self.questions = VoiceQuestions.__new__(VoiceQuestions)
+        self.questions._dashboard = self.dashboard = Mock()
+        self.questions._stopping = threading.Event()
+        self.dashboard.state.return_value = {
             "timer": {"phase": "idle", "remainingSeconds": 0},
             "stats": {"demo": False, "todaySeconds": 60, "weekSeconds": 60},
         }
-        audio = [b"cd", b"ef", b""]
 
-        def listen(mic, wake, recognizer):
-            self.assertEqual(dashboard.speak_voice_answer.call_count, 4 - len(audio))
-            self.assertIsNone(wake)
+    @patch("clio.server.voice_questions.wait_for_wake_word", return_value=b"")
+    @patch("clio.server.voice_questions.record_question")
+    @patch("clio.server.voice_questions.Recorder")
+    def test_conversation_listens_after_playback_and_retains_context_until_silence(self, recorder, record, wake):
+        audio = [b"ab", b"cd", b"ef", b""]
+
+        def listen(*args, **kwargs):
+            self.assertEqual(self.dashboard.speak_voice_answer.call_count, 4 - len(audio))
             return audio.pop(0)
 
-        questions._hear = Mock(side_effect=listen)
+        record.side_effect = listen
         ask = Mock(side_effect=[VoiceAnswer(b"12", "First question", "First answer"),
                                 VoiceAnswer(b"34", "Second question", "Second answer"),
                                 VoiceAnswer(b"56", "Third question", "Third answer")])
-        questions._conversation("default", Mock(), b"ab", ask)
+        with patch.object(self.questions, "_wait_for_answer",
+                          side_effect=lambda read, recognizer, fetch, question, context:
+                          (fetch(question, context, self.questions._allowed), None)):
+            self.questions._conversation("default", Mock(), Mock(), ask)
 
+        wake.assert_called_once()
+        self.assertEqual([call.kwargs["wait_seconds"] for call in record.call_args_list], [5, 8, 8, 8])
         self.assertEqual([call.args[0] for call in ask.call_args_list], [b"ab", b"cd", b"ef"])
         self.assertNotIn("Earlier dialogue", ask.call_args_list[0].args[1])
         self.assertIn("First answer", ask.call_args_list[1].args[1])
         self.assertIn("First answer", ask.call_args_list[2].args[1])
         self.assertIn("Second answer", ask.call_args_list[2].args[1])
-        self.assertEqual(dashboard.end_voice_question.call_count, 4)
+        self.assertEqual(self.dashboard.end_voice_question.call_count, 4)
+        self.assertEqual(recorder.return_value.close.call_count, 4)
 
-    @patch("clio.server.voice_questions.record_question", return_value=b"")
+    @patch("clio.server.voice_questions.wait_for_wake_word")
+    @patch("clio.server.voice_questions.record_question", side_effect=[b"old question", b"new question"])
     @patch("clio.server.voice_questions.Recorder")
-    def test_follow_up_passes_the_eight_second_window_and_closes_the_mic(self, recorder, record):
-        questions = VoiceQuestions.__new__(VoiceQuestions)
-        questions._dashboard = Mock()
-        recognizer = Mock()
+    def test_wake_during_thinking_cancels_the_previous_request_and_plays_only_the_new_reply(self, recorder, record, wake):
+        old_started, old_cancelled, new_done = threading.Event(), threading.Event(), threading.Event()
+        requests = []
 
-        self.assertEqual(questions._hear("default", None, recognizer), b"")
+        def ask(question, context, allowed):
+            requests.append((question, context))
+            if question == b"old question":
+                old_started.set()
+                for _ in range(100):
+                    if not allowed():
+                        old_cancelled.set()
+                        break
+                    old_cancelled.wait(0.01)
+                return VoiceAnswer(b"stale")
+            new_done.set()
+            return VoiceAnswer(b"reply", "New question", "New reply")
 
-        questions._dashboard.begin_voice_question.assert_called_once_with(follow_up=True)
-        self.assertEqual(record.call_args.kwargs["wait_seconds"], 8)
+        def interrupt(read, recognizer, listening, *, reply_ready):
+            if wake.call_count == 1:
+                self.assertTrue(old_started.wait(1))
+                self.assertFalse(reply_ready())
+                return b"audio after second wake word"
+            self.assertTrue(new_done.wait(1))
+            return None
+
+        wake.side_effect = interrupt
+        self.dashboard.speak_voice_answer.side_effect = lambda _: recorder.return_value.close.assert_called_once()
+        turn = self.questions._turn("default", Mock(), Mock(), ask, (PreviousTurn("prior", "history"),), True)
+
+        self.assertEqual(turn, (VoiceAnswer(b"reply", "New question", "New reply"), ()))
+        self.assertTrue(old_cancelled.wait(1))
+        self.assertEqual(record.call_args_list[1].args[3], b"audio after second wake word")
+        self.assertIn("prior", requests[0][1])
+        self.assertNotIn("prior", requests[1][1])
+        self.dashboard.speak_voice_answer.assert_called_once_with(b"reply")
+        self.dashboard.end_voice_question.assert_called_once_with(False)
+        self.assertEqual([c.args[0] for c in self.dashboard.set_voice_question_status.call_args_list],
+                         ["thinking", "listening", "thinking"])
         recorder.return_value.close.assert_called_once()
-        questions._dashboard.set_microphone_open.assert_called_with(False)
 
     def test_reads_only_a_plain_key(self):
         with tempfile.TemporaryDirectory() as directory:

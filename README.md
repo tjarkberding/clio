@@ -44,7 +44,7 @@ During a focus block, Clio speaks once per distraction when it reaches the secon
 
 Clio listens through the microphone of the Bluetooth speaker. Say **"Hey Clio"** and ask a question in one breath or after a short pause. The Pi recognizes the wake word locally with Vosk and sends the recorded question after it. Clio stops recording at the first pause or after 15 seconds, then plays its kitten meow and the reply. Before a key is set up, the wake word only appears in the log. [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio) · [ADR 0007](docs/adr/0007-ton-verlaesst-den-pi-erst-nach-dem-weckwort.md)
 
-After answering, Clio listens for a follow-up for eight seconds. Ask it directly. Silence ends the conversation and brings back the wake word. Clio's eyes show when it is listening, thinking, or speaking.
+Say **"Hey Clio"** during the loading animation to discard the pending reply and start a fresh question. After answering, Clio listens for a follow-up for eight seconds. Ask it directly. Silence ends the conversation and brings back the wake word. Clio's eyes show when it is listening, thinking, or speaking.
 
 While Clio plays a reminder or an answer, the microphone is closed. This lets a Bluetooth speaker leave its phone-call mode, so playback starts `CLIO_SPEAKER_SWITCH_SECONDS` (default 2.5) after the microphone closes. In the Companion tab, activate Clio and turn off Silent mode; otherwise the microphone stays closed. The tab shows the current voice status, also available as `voice.question` in `GET /api/state` (`wakeOnly` while no key is set up).
 

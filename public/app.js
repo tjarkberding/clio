@@ -43,7 +43,7 @@ const questionMessages = {
   wakeOnly: 'Clio is listening for “Hey Clio”. Answers are not set up yet.',
   listening: 'Clio is listening…',
   followUp: 'Clio is listening for a follow-up. Just speak.',
-  thinking: 'Clio is thinking…',
+  thinking: 'Clio is thinking… Say “Hey Clio” to ask something else.',
   speaking: 'Clio is answering through its speaker.',
   error: 'Clio couldn’t answer. Say “Hey Clio” to try again.',
   unavailable: 'Voice questions are unavailable. Check the speaker and the Pi logs.',

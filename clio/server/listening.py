@@ -17,6 +17,7 @@ POLL_INTERVAL = 0.1
 WAKE_WORDS = ("hey", "clio")
 WAKE_GRAMMAR = ("hey clio", "[unk]")  # [unk] fängt alles andere auf
 WAKE_CONFIDENCE = 0.8
+WAKE_FINISH_SECONDS = 0.7
 KEPT_BYTES = 20 * BYTES_PER_SECOND  # so weit zurück kann eine Frage nach dem Weckwort beginnen
 QUESTION_LIMIT = 15 * BYTES_PER_SECOND
 START_SECONDS = 5.0
@@ -54,16 +55,26 @@ class Recorder:
         self._process.stdout.close()
 
 
-def wait_for_wake_word(read, recognizer, listening) -> bytes | None:
+def wait_for_wake_word(read, recognizer, listening, *, reply_ready=None) -> bytes | None:
     """Wartet, solange listening() gilt, auf das Weckwort.
 
     recognizer: neuer Vosk-Erkenner mit WAKE_GRAMMAR und SetWords(True).
     Liefert den Ton, der nach dem Weckwort schon da ist: bei einer in einem Atemzug
     gesprochenen Frage ihr Anfang. None, wenn listening() vorher False wird.
+    Wenn eine Antwort bereit ist, darf ein bereits erkanntes „Hey“ noch fertig werden.
     """
     kept = bytearray()
     dropped = 0
+    finish_until = None
     while listening():
+        if reply_ready is not None and reply_ready():
+            if finish_until is None:
+                partial = tuple(json.loads(recognizer.PartialResult()).get("partial", "").split())
+                if partial[-1:] != WAKE_WORDS[:1] and partial[-2:] != WAKE_WORDS:
+                    return None
+                finish_until = monotonic() + WAKE_FINISH_SECONDS
+            elif monotonic() >= finish_until:
+                return None
         chunk = read()
         if not chunk:
             continue
