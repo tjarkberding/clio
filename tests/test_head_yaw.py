@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from clio.head_yaw import YawSmoother, matrix_yaw_degrees
+from clio.head_yaw import YawSmoother, matrix_lowered_degrees, matrix_yaw_degrees
 
 
 def pose_matrix(yaw, pitch=0.0):
@@ -32,6 +32,23 @@ class MatrixYawTest(unittest.TestCase):
         broken = pose_matrix(0)
         broken[0][2] = math.nan
         self.assertIsNone(matrix_yaw_degrees(broken))
+
+
+class MatrixLoweredTest(unittest.TestCase):
+    def test_facing_the_camera_is_zero(self):
+        self.assertAlmostEqual(matrix_lowered_degrees(pose_matrix(0)), 0)
+
+    def test_lowered_is_positive(self):
+        self.assertAlmostEqual(matrix_lowered_degrees(pose_matrix(0, pitch=40)), 40)
+        self.assertAlmostEqual(matrix_lowered_degrees(pose_matrix(0, pitch=-20)), -20)
+
+    def test_turned_head_does_not_change_the_angle(self):
+        self.assertAlmostEqual(matrix_lowered_degrees(pose_matrix(50, pitch=30)), 30)
+
+    def test_not_finite_is_unknown(self):
+        broken = pose_matrix(0)
+        broken[1][2] = math.nan
+        self.assertIsNone(matrix_lowered_degrees(broken))
 
 
 class YawSmootherTest(unittest.TestCase):
