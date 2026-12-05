@@ -59,15 +59,33 @@ Etwa jede Sekunde erscheinen Bildrate, Rechenzeit der Erkennung sowie Nase, Ohre
 
 Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2): im Mittel 14,9 Bilder/s, Erkennung meist 27 bis 30 ms je Bild.
 
-## 6. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
+## 6. Handy-Modell
 
-Braucht beide Modelle aus Schritt 3 und 5 und die [Displays](#displays-mit-den-companion-augen).
+Einmalig den Objektdetektor EfficientDet-Lite0 laden:
+
+```bash
+curl -L --fail -o models/efficientdet_lite0.tflite https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
+```
+
+Am Platz prüfen, ob ein Handy auf dem Tisch im Bild liegt und erkannt wird:
+
+```bash
+.venv/bin/python -m clio.phone
+```
+
+Etwa jede Sekunde erscheinen Bilder mit Fund, Bildrate, Rechenzeit sowie je Fund Sicherheit, Mitte im Bild (0 bis 1 ab links oben) und Größe. Handy dorthin legen, wo es im Alltag liegt, flach und auch mit der Rückseite nach oben. Bleibt es bei `kein Handy`, die Kamera nach unten neigen oder `SCORE_THRESHOLD` in `clio/phone.py` senken.
+
+## 7. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
+
+Braucht die drei Modelle aus Schritt 3, 5 und 6 und die [Displays](#displays-mit-den-companion-augen).
 
 ```bash
 .venv/bin/python -m clio
 ```
 
-In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung, Anlass, Lernzeit und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, `Handy`, Dauer der Unterbrechung, Anlass, Lernzeit und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+
+Ein sichtbares Handy zählt ebenso: Liegt es länger als 10 s im Bild, werden die Companion-Augen böse. Gesucht wird nur auf jedem 5. Bild (`--phone-every` ändert das), damit die Bildrate für Pose und Gesicht reicht. Nach dem letzten Fund gilt das Handy noch 1 s als sichtbar. Bildrate mit Handysuche und Erkennung am echten Platz sind noch nicht am Pi gemessen.
 
 Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
 

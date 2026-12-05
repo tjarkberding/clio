@@ -19,9 +19,9 @@ class Scene:
         self.status = None
         self.was_angry = False
 
-    def play(self, seconds, yaw, present=True):
+    def play(self, seconds, yaw, present=True, phone=None):
         for _ in range(round(seconds * FPS)):
-            self.status = self.companion.frame(self.frames / FPS, present, yaw)
+            self.status = self.companion.frame(self.frames / FPS, present, yaw, phone)
             self.was_angry = self.was_angry or self.companion_eyes.angry
             self.frames += 1
 
@@ -150,6 +150,46 @@ class CompanionTest(unittest.TestCase):
         self.scene.companion.finish(self.scene.frames / FPS)
 
         self.assertFalse(self.scene.companion_eyes.angry)
+
+    def test_a_visible_phone_counts_as_distraction_after_ten_seconds(self):
+        appeared = self.scene.frames / FPS
+        self.scene.play(9.5, DESK, phone=True)
+        self.assertIsNone(self.scene.status.distraction)
+
+        self.scene.play(1.5, DESK, phone=True)
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
+        self.assertTrue(self.scene.companion_eyes.angry)
+        self.assertAlmostEqual(self.scene.status.learning_time, appeared)
+
+    def test_a_flickering_detection_still_counts_the_phone(self):
+        # Das Handy liegt still, die Objekterkennung sieht es nur ab und zu.
+        for _ in range(15):
+            self.scene.play(0.2, DESK, phone=True)
+            self.scene.play(0.6, DESK, phone=False)
+
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
+
+    def test_removing_the_phone_calms_the_companion_eyes(self):
+        self.scene.play(12, DESK, phone=True)
+        self.scene.play(1.5, DESK, phone=False)
+
+        self.assertFalse(self.scene.companion_eyes.angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_frames_without_a_phone_search_do_not_end_the_interruption(self):
+        # Die Objekterkennung läuft nur auf jedem fünften Bild.
+        for _ in range(12 * FPS // 5):
+            self.scene.play(1 / FPS, DESK, phone=True)
+            self.scene.play(4 / FPS, DESK, phone=None)
+
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
+
+    def test_a_single_false_find_does_nothing(self):
+        self.scene.play(1 / FPS, DESK, phone=True)
+        self.scene.play(30, DESK, phone=False)
+
+        self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
 
 
 if __name__ == "__main__":

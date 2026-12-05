@@ -6,6 +6,7 @@ Läuft ohne Kamera und MediaPipe.
 from .head_yaw import YawSmoother
 from .learning import Learning, Settings, Status
 from .observation import Observation
+from .phone_smoother import PhoneSmoother
 
 
 class Companion:
@@ -18,8 +19,15 @@ class Companion:
         self._companion_eyes = companion_eyes
         self._learning = Learning(start, settings)
         self._smoother = YawSmoother()
+        self._phone_smoother = PhoneSmoother()
 
-    def frame(self, now: float, present: bool | None, head_yaw_degrees: float | None) -> Status:
+    def frame(
+        self,
+        now: float,
+        present: bool | None,
+        head_yaw_degrees: float | None,
+        phone_visible: bool | None = None,
+    ) -> Status:
         """Nimmt, was die Erkennung in einem Bild gesehen hat; Kopfdrehung ungeglättet."""
         smoothed = self._smoother.add(now, head_yaw_degrees)
         lost = head_yaw_degrees is None
@@ -28,6 +36,7 @@ class Companion:
                 now,
                 present=present,
                 head_yaw_degrees=smoothed,
+                phone_visible=self._phone_smoother.add(now, phone_visible),
                 head_yaws_before_loss_degrees=self._smoother.last_seen() if lost else None,
             )
         )
