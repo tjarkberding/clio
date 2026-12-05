@@ -19,7 +19,6 @@ GAP_SECONDS = 0.5
 # Wurde so lange kein Bild gezeigt, beginnt das Halten von vorn.
 UNWATCHED_SECONDS = 2.0
 JOY_SECONDS = 3.0
-COOLDOWN_SECONDS = 60.0  # frühestens so lange nach dem letzten Mal wieder
 
 
 def heart_measures(hands) -> dict[str, float] | None:
@@ -55,7 +54,8 @@ class HeartGesture:
     """Je Bild erst see, dann react.
 
     Wird das Herz HOLD_SECONDS gehalten, freut sich der Companion für
-    JOY_SECONDS, höchstens einmal je COOLDOWN_SECONDS.
+    JOY_SECONDS. Jedes neu gezeigte Herz zählt wieder; ein dauernd gehaltenes nur
+    einmal.
     """
 
     def __init__(self) -> None:
@@ -64,7 +64,6 @@ class HeartGesture:
         self._last_seen = -math.inf  # zuletzt ein Bild bekommen
         self._answered = False  # ob dieses Herz schon beantwortet oder abgewiesen ist
         self._joy_until = -math.inf
-        self._next_allowed = -math.inf
 
     def see(self, now: float, found: bool | None) -> bool:
         """Nimmt das Ergebnis der Suche (None: nicht gesucht) und liefert, ob ein Herz gezeigt wird.
@@ -87,9 +86,8 @@ class HeartGesture:
         held = self._since is not None and self._last_found - self._since >= HOLD_SECONDS
         if held and not self._answered:
             self._answered = True
-            if not blocked and now >= self._next_allowed:
+            if not blocked:
                 self._joy_until = now + JOY_SECONDS
-                self._next_allowed = now + COOLDOWN_SECONDS
         if blocked:
             self._joy_until = -math.inf
         return self.joyful(now)

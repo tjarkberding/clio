@@ -101,17 +101,20 @@ class HeartGestureTest(unittest.TestCase):
         self.scene.play(1, False)
         self.assertFalse(self.scene.shown)
 
-    def test_joy_at_most_once_a_minute(self):
-        self.scene.play(2, True)
-        self.scene.play(30, False)
-        self.scene.play(2, True)
+    def test_every_new_heart_brings_joy_again(self):
+        for _ in range(3):
+            self.scene.play(1.5, True)
+            self.scene.play(1, False)
+
+        self.assertEqual(len(self.scene.joy_started), 3)
+
+    def test_a_heart_held_on_and_on_brings_joy_only_once(self):
+        self.scene.play(20, True)
+
         self.assertEqual(len(self.scene.joy_started), 1)
+        self.assertFalse(self.scene.joyful)
 
-        self.scene.play(30, False)
-        self.scene.play(2, True)
-        self.assertEqual(len(self.scene.joy_started), 2)
-
-    def test_a_blocked_heart_does_nothing_and_does_not_use_up_the_minute(self):
+    def test_a_blocked_heart_does_nothing_until_it_is_shown_again(self):
         self.scene.play(2, True, blocked=True)
         self.scene.play(1, True)  # weiter gehalten: bleibt wirkungslos
         self.assertEqual(self.scene.joy_started, [])

@@ -89,7 +89,7 @@ class DashboardLinkTest(unittest.TestCase):
                 link.frame(step / 10, True, 0, None, None, phone_visible=True, heart_found=True)
             eyes.show_phase.assert_called_with(EyePhase.ANGRY)
 
-            # Handy weg und Herz neu gezeigt: Das abgewiesene hat die Minute nicht verbraucht.
+            # Handy weg und Herz neu gezeigt.
             for step in range(66, 100):
                 link.frame(step / 10, True, 0, None, None, phone_visible=False, heart_found=False)
             for step in range(100, 116):

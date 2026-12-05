@@ -10,7 +10,7 @@ Starten:
 
     .venv\Scripts\python experiments\gestures\heart_test.py
 
-Regel, Schwellen, Haltezeit und der Abstand zwischen zwei Reaktionen kommen aus `clio/heart_gesture.py`; `HERZ erkannt` erscheint also höchstens einmal je Minute. Am Pi mit der OAK-D prüft `python -m clio.hands`. Die Maße der laufenden Hände werden jede Sekunde ausgegeben.
+Regel, Schwellen und Haltezeit kommen aus `clio/heart_gesture.py`. Am Pi mit der OAK-D prüft `python -m clio.hands`. Die Maße der laufenden Hände werden jede Sekunde ausgegeben.
 
 Zu prüfen:
 
