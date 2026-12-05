@@ -10,8 +10,8 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from .listening import (SAMPLE_RATE, START_SECONDS, WAKE_GRAMMAR, Recorder, record_question,
-                        wait_for_stop_request, wait_for_wake_word)
+from .listening import (SAMPLE_RATE, START_SECONDS, STOP_GRAMMAR, WAKE_GRAMMAR, Recorder, record_question,
+                        stop_request_in_chunk, wait_for_stop_request, wait_for_wake_word)
 from .realtime_voice import request_agent_answer, request_voice_answer
 
 FOLLOW_UP_SECONDS = 8.0
@@ -138,7 +138,11 @@ class VoiceQuestions:
                     stop_models.append(vosk.Model(config.german_stop_model))
                 except Exception as error:
                     print(f"Clio's German stop commands are unavailable: {error}", file=sys.stderr, flush=True)
-            stop_recognizers = lambda: tuple(vosk.KaldiRecognizer(m, SAMPLE_RATE) for m in stop_models)
+            def stop_recognizers():
+                focused = vosk.KaldiRecognizer(model, SAMPLE_RATE, json.dumps(STOP_GRAMMAR))
+                focused.SetWords(True)
+                focused.SetPartialWords(True)
+                return (focused, *(vosk.KaldiRecognizer(m, SAMPLE_RATE) for m in stop_models))
 
         failing = False
         idle = "ready" if key else "wakeOnly"
@@ -205,16 +209,17 @@ class VoiceQuestions:
                     if not question or not self._allowed():
                         return None
                     self._dashboard.set_voice_question_status("thinking")
+                    stop_listeners = stop_recognizers() if stop_recognizers is not None else ()
                     answer, tail = self._wait_for_answer(read, wake_recognizer, ask, question,
-                                                         answer_context(self._dashboard, history))
+                                                         answer_context(self._dashboard, history), stop_listeners)
                     if tail is None:
                         break
                     print("Clio heard “Hey Clio” and replaced the pending question.", flush=True)
                     self._dashboard.set_voice_question_status("listening")
                     history = ()
                     wait = START_SECONDS
-                if answer is not None and stop_recognizers is not None and self._allowed():
-                    self._speak_interruptibly(read, answer, stop_recognizers())
+                if answer is not None and stop_listeners and self._allowed():
+                    self._speak_interruptibly(read, answer, stop_listeners)
             if answer is None or not self._allowed():
                 return None
             if stop_recognizers is None:
@@ -243,15 +248,18 @@ class VoiceQuestions:
         threading.Thread(target=play, daemon=True).start()
         try:
             if wait_for_stop_request(read, recognizers, lambda: self._allowed() and not playback.done()):
-                self._dashboard.cancel_voice_question()
-                print("Clio stopped speaking on request.", flush=True)
+                self._stop_on_request()
         except Exception:
             self._dashboard.cancel_voice_question()
             playback.result()
             raise
         playback.result()
 
-    def _wait_for_answer(self, read, wake_recognizer, ask, question, context):
+    def _stop_on_request(self) -> None:
+        self._dashboard.cancel_voice_question()
+        print("Clio stopped on request.", flush=True)
+
+    def _wait_for_answer(self, read, wake_recognizer, ask, question, context, stop_listeners=()):
         """Replies have no side effects until this thread has finished listening for a restart."""
         reply = Future()
         cancelled = threading.Event()
@@ -262,11 +270,20 @@ class VoiceQuestions:
             except Exception as error:
                 reply.set_exception(error)
 
+        def watch_stop():
+            chunk = read()
+            if chunk and stop_request_in_chunk(chunk, stop_listeners):
+                self._stop_on_request()
+            return chunk
+
         recognizer = wake_recognizer()
         threading.Thread(target=fetch, daemon=True).start()
         try:
-            tail = wait_for_wake_word(read, recognizer, self._allowed, reply_ready=reply.done)
-            if tail is not None or not self._allowed():
+            reader = watch_stop if stop_listeners else read
+            tail = wait_for_wake_word(reader, recognizer, self._allowed, reply_ready=reply.done)
+            if not self._allowed():
+                return None, None
+            if tail is not None:
                 return None, tail
             return reply.result(), None
         finally:

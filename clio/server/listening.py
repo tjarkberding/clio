@@ -23,6 +23,8 @@ KEPT_BYTES = 20 * BYTES_PER_SECOND  # so weit zurück kann eine Frage nach dem W
 QUESTION_LIMIT = 15 * BYTES_PER_SECOND
 START_SECONDS = 5.0
 ECHO_CANCELLED_MIC = "clio_echo_source"
+STOP_GRAMMAR = ("shut up", "stop talking", "stop speaking", "be quiet", "quiet down", "that is enough", "[unk]")
+STOP_CONFIDENCE = 0.65
 _STOP_REQUEST = re.compile(
     r"(?:stop (?:talking|speaking|reading|explaining|it)|shut up|be quiet|quiet down|"
     r"(?:that s|thats|that is) enough(?: talking)?|no more (?:talking|speaking)|"
@@ -148,15 +150,20 @@ def is_stop_request(text: str, *, complete: bool) -> bool:
     }))
 
 
+def stop_request_in_chunk(chunk: bytes, recognizers) -> bool:
+    for recognizer in recognizers:
+        complete = recognizer.AcceptWaveform(chunk)
+        payload = json.loads(recognizer.Result() if complete else recognizer.PartialResult())
+        text = payload.get("text" if complete else "partial", "")
+        words = payload.get("result" if complete else "partial_result", ())
+        if is_stop_request(text, complete=complete) and all(word.get("conf", 0) >= STOP_CONFIDENCE for word in words):
+            return True
+    return False
+
+
 def wait_for_stop_request(read, recognizers, listening) -> bool:
     while listening():
         chunk = read()
-        if not chunk:
-            continue
-        for recognizer in recognizers:
-            complete = recognizer.AcceptWaveform(chunk)
-            payload = recognizer.Result() if complete else recognizer.PartialResult()
-            text = json.loads(payload).get("text" if complete else "partial", "")
-            if is_stop_request(text, complete=complete):
-                return True
+        if chunk and stop_request_in_chunk(chunk, recognizers):
+            return True
     return False

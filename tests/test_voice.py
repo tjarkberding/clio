@@ -10,7 +10,8 @@ from array import array
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from clio.server.listening import is_stop_request, record_question, wait_for_stop_request, wait_for_wake_word
+from clio.server.listening import (is_stop_request, record_question, stop_request_in_chunk,
+                                   wait_for_stop_request, wait_for_wake_word)
 from clio.server.realtime_voice import VoiceAnswer, request_agent_answer, request_voice_answer
 from clio.server.voice_playback import ANSWER_RATE, EXPRESSION_SECONDS, VoicePlayback, speech_expressions
 from clio.server.voice_questions import PreviousTurn, VoiceQuestions, read_api_key
@@ -121,6 +122,12 @@ class StopRequestTest(unittest.TestCase):
     def test_stop_request_from_routed_audio(self):
         recognizer = Recognizer({2: result(text="please be quiet")})
         self.assertTrue(wait_for_stop_request(seconds(2), [recognizer], lambda: True))
+
+    def test_exact_focused_phrase_requires_confident_words(self):
+        weak = Recognizer({1: result(("shut", 0.2, 0.25), ("up", 0.35, 1.0))})
+        strong = Recognizer({1: result(("shut", 0.2, 0.92), ("up", 0.35, 0.9))})
+        self.assertFalse(stop_request_in_chunk(b"ab", (weak,)))
+        self.assertTrue(stop_request_in_chunk(b"ab", (strong,)))
 
 
 class Connection:
@@ -362,7 +369,7 @@ class AnswerTest(unittest.TestCase):
                                 VoiceAnswer(b"34", "Second question", "Second answer"),
                                 VoiceAnswer(b"56", "Third question", "Third answer")])
         with patch.object(self.questions, "_wait_for_answer",
-                          side_effect=lambda read, recognizer, fetch, question, context:
+                          side_effect=lambda read, recognizer, fetch, question, context, stop_listeners:
                           (fetch(question, context, self.questions._allowed), None)):
             self.questions._conversation("default", Mock(), Mock(), ask)
 
@@ -438,6 +445,33 @@ class AnswerTest(unittest.TestCase):
 
         self.dashboard.cancel_voice_question.assert_called_once()
         self.dashboard.speak_voice_answer.assert_called_once_with(b"audio", text="old speech", duplex=True)
+
+    def test_stop_words_during_loading_cancel_the_pending_request(self):
+        started = threading.Event()
+        cancelled = threading.Event()
+
+        def fetch(question, context, allowed):
+            started.set()
+            for _ in range(100):
+                if not allowed():
+                    cancelled.set()
+                    return VoiceAnswer(b"stale")
+                cancelled.wait(0.01)
+
+        def microphone():
+            self.assertTrue(started.wait(1))
+            return bytes(4800)
+
+        def cancel():
+            self.dashboard.voice_question_allowed.return_value = False
+
+        self.dashboard.cancel_voice_question.side_effect = cancel
+        recognizer = Recognizer({1: result(text="shut up")})
+        self.assertEqual(self.questions._wait_for_answer(microphone, Recognizer, fetch,
+                                                        b"question", "context", (recognizer,)), (None, None))
+        self.assertTrue(cancelled.wait(1))
+        self.dashboard.cancel_voice_question.assert_called_once()
+        self.dashboard.speak_voice_answer.assert_not_called()
 
     def test_reads_only_a_plain_key(self):
         with tempfile.TemporaryDirectory() as directory:
