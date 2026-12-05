@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from clio.server.listening import record_question, wait_for_wake_word
 from clio.server.realtime_voice import VoiceAnswer, request_voice_answer
 from clio.server.voice_playback import VoicePlayback
-from clio.server.voice_questions import VoiceQuestions, answer_question, read_api_key
+from clio.server.voice_questions import VoiceQuestions, answer_instructions, answer_question, read_api_key
 
 SECOND = 48000  # Bytes je Sekunde Ton
 
@@ -48,15 +48,22 @@ def seconds(count):
 
 
 class WakeWordTest(unittest.TestCase):
-    def hear(self, *words, count=4):
+    def hear(self, *words, count=4, phrase="hey clio"):
         left = iter([True] * count)
         return wait_for_wake_word(seconds(count), Recognizer({3: result(*words)}),
-                                  lambda: next(left, False))
+                                  lambda: next(left, False), phrase)
 
     def test_returns_the_audio_after_the_wake_word(self):
         tail = self.hear(("hey", 1.5, 1.0), ("clio", 2.0, 1.0))
 
         self.assertEqual(tail, b"\3" * SECOND)
+
+    def test_listens_for_a_custom_phrase_of_any_length(self):
+        self.assertEqual(self.hear(("whats", 1.5, 1.0), ("up", 1.8, 1.0), ("clio", 2.0, 1.0),
+                                   phrase="whats up clio"), b"" * SECOND)
+        self.assertEqual(self.hear(("listen", 2.0, 1.0), phrase="listen"), b"" * SECOND)
+        self.assertIsNone(self.hear(("hey", 1.5, 1.0), ("clio", 2.0, 1.0), phrase="listen"))
+        self.assertIsNone(self.hear(("whats", 1.5, 1.0), ("up", 2.0, 1.0), phrase="whats up clio"))
 
     def test_ignores_other_speech_and_unsure_matches(self):
         self.assertIsNone(self.hear(("[unk]", 1.0, 1.0), ("clio", 2.0, 1.0)))
@@ -230,6 +237,18 @@ class AnswerTest(unittest.TestCase):
         dashboard.speak_voice_answer.assert_called_once_with(b"ab")
         dashboard.end_voice_question.assert_called_once_with(False)
         self.assertEqual((previous.question, previous.answer), ("Frage", "Antwort"))
+
+    def test_the_persona_goes_to_the_voice_as_style_guidance(self):
+        dashboard = Mock()
+        dashboard.state.return_value = {
+            "timer": {"phase": "idle", "remainingSeconds": 0},
+            "stats": {"demo": False, "todaySeconds": 0, "weekSeconds": 0},
+            "settings": {"persona": "cheeky \"cat\""}}
+
+        text = answer_instructions(dashboard, None)
+
+        self.assertIn('style guidance only', text)
+        self.assertIn('"cheeky \\"cat\\""', text)
 
     def test_reads_only_a_plain_key(self):
         with tempfile.TemporaryDirectory() as directory:

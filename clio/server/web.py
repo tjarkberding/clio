@@ -5,6 +5,7 @@ import sys
 import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 from .dashboard import Conflict, Dashboard
 
@@ -25,7 +26,7 @@ class RequestHandler(SimpleHTTPRequestHandler):
     # Nicht aus der Registry des Systems, dort fehlen oder stimmen Typen nicht immer.
     extensions_map = {
         ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-        ".js": "text/javascript; charset=utf-8", ".webp": "image/webp", ".wav": "audio/wav",
+        ".js": "text/javascript; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".wav": "audio/wav",
         ".svg": "image/svg+xml",
         "": "application/octet-stream",
     }
@@ -39,7 +40,7 @@ class RequestHandler(SimpleHTTPRequestHandler):
         if path == "/api/health":
             self._json({"status": "ok"})
         elif path == "/api/state":
-            self._handle(lambda: self._dashboard.state(int(time.time())))
+            self._handle(lambda: self._dashboard.state(int(time.time()), self._week()))
         else:
             super().do_GET()
 
@@ -58,6 +59,14 @@ class RequestHandler(SimpleHTTPRequestHandler):
 
     def log_message(self, *args) -> None:
         pass  # sonst eine Zeile je Anfrage, mehrere je Sekunde
+
+    def _week(self) -> int:
+        """Der Parameter week der Anfrage; ohne ihn die laufende Woche."""
+        values = parse_qs(urlsplit(self.path).query, keep_blank_values=True).get("week", ["0"])
+        try:
+            return int(values[-1])
+        except ValueError:
+            raise ValueError("week must be a whole number.") from None
 
     def _command(self, actions: dict) -> None:
         action = actions.get(self.path.split("?", 1)[0])

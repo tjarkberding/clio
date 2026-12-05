@@ -65,6 +65,38 @@ class DashboardTest(unittest.TestCase):
         self.dashboard.set_settings({"faceArt": "pixel", "focusMinutes": 1}, NOON)
         self.assertEqual(Dashboard(self.data).state(NOON)["settings"]["faceArt"], "pixel")
 
+    def test_the_wake_phrase_is_normalised_checked_and_saved(self):
+        for bad in ("", "   ", "hey, clio", "one two three four five", "x" * 41, "hey 2", 7, None):
+            with self.assertRaises(ValueError):
+                self.dashboard.set_settings({"wakePhrase": bad}, NOON)
+        self.assertEqual(self.dashboard.state(NOON)["settings"]["wakePhrase"], "hey clio")
+        self.dashboard.set_settings({"wakePhrase": "  What's   UP Clio "}, NOON)
+        self.assertEqual(self.dashboard.wake_phrase(), "what's up clio")
+        self.assertEqual(Dashboard(self.data).wake_phrase(), "what's up clio")
+
+    def test_the_persona_is_checked_and_saved(self):
+        for bad in (7, None, "x" * 501):
+            with self.assertRaises(ValueError):
+                self.dashboard.set_settings({"persona": bad}, NOON)
+        self.dashboard.set_settings({"persona": "  A cheeky\n cat  "}, NOON)
+        self.assertEqual(Dashboard(self.data).state(NOON)["settings"]["persona"], "A cheeky cat")
+
+    def test_earlier_weeks_show_their_own_days(self):
+        self.start()
+        self.dashboard.report_companion(report(self.learning(NOON + 600, 600)), NOON + 600)
+        self.dashboard.timer_command({"action": "stop"}, NOON + 600)
+        now = NOON + 8 * 24 * 3600  # Donnerstag der Woche danach
+        current = self.dashboard.state(now)["stats"]
+        before = self.dashboard.state(now, -1)["stats"]
+        self.assertEqual((current["weekSeconds"], current["hasEarlier"]), (0, True))
+        self.assertEqual((before["weekSeconds"], before["week"], before["hasEarlier"]),
+                         (600, -1, False))
+        self.assertEqual(before["days"][2]["seconds"], 600)  # Mittwoch
+        self.assertEqual(before["todaySeconds"], 0)
+        for bad in (1, -521, "0", True):
+            with self.assertRaises(ValueError):
+                self.dashboard.state(now, bad)
+
     def test_a_running_timer_survives_a_restart(self):
         self.start()
         timer = Dashboard(self.data, companion_tracking=True).state(NOON + 60)["timer"]
@@ -138,6 +170,10 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(iris.count(b'href="#petal"'), 8)
         self.assertEqual(self.request("/api/health")[2], b'{"status": "ok"}')
         self.assertEqual(json.loads(self.request("/api/state")[2])["timer"]["phase"], "idle")
+        past = json.loads(self.request("/api/state?week=-2")[2])["stats"]
+        self.assertEqual((past["week"], past["weekSeconds"]), (-2, 0))
+        for bad in ("week=1", "week=x", "week="):
+            self.assertEqual(self.request(f"/api/state?{bad}")[0], 400, bad)
 
     def test_errors_have_the_status_the_page_expects(self):
         cases = ((b"{", 400), (b'{"action": NaN}', 400), (b'{"action": "skip"}', 409),

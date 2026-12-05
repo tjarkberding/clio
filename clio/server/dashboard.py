@@ -7,6 +7,7 @@ und Feldnamen sind die Schnittstelle zur Weboberfläche.
 import copy
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -29,8 +30,11 @@ MAXIMUM_SETTINGS = {"rounds": 12, "breakMinutes": 60, "longBreakMinutes": 120}
 DEFAULT_SETTINGS = {
     "faceArt": "cat", "shootingMode": False, "silentMode": False, "active": True,
     "followFace": False, "focusMinutes": 25, "breakMinutes": 5, "longBreakMinutes": 15,
-    "rounds": 4,
+    "rounds": 4, "wakePhrase": "hey clio", "persona": "",
 }
+WAKE_PHRASE = re.compile(r"[a-z']+( [a-z']+){0,3}")
+MAX_PAST_WEEKS = 520
+MAX_PERSONA = 500
 DEMO_MINUTES = (90, 120, 105, 135, 150, 0, 0)
 DEMO_SESSIONS = (3, 4, 3, 4, 5, 0, 0)
 
@@ -91,6 +95,14 @@ def merged_settings(current: dict, patch) -> dict:
         if key == "faceArt":
             if value not in FACE_ART:
                 raise ValueError("faceArt must be cat, pixel, or calm.")
+        elif key == "persona":
+            if not isinstance(value, str) or len(value) > MAX_PERSONA:
+                raise ValueError(f"persona must be text of at most {MAX_PERSONA} characters.")
+            value = " ".join(value.split())
+        elif key == "wakePhrase":
+            value = " ".join(value.lower().split()) if isinstance(value, str) else value
+            if not isinstance(value, str) or not WAKE_PHRASE.fullmatch(value) or len(value) > 40:
+                raise ValueError("wakePhrase must be one to four words of letters, at most 40 characters.")
         elif isinstance(current[key], bool):
             if not isinstance(value, bool):
                 raise ValueError(f"{key} must be true or false.")
@@ -154,12 +166,19 @@ class Dashboard:
 
     # Befehle und Abfragen
 
-    def state(self, now: int) -> dict:
+    def state(self, now: int, week: int = 0) -> dict:
+        """week: 0 für die laufende Woche, -1 für die davor und so weiter."""
+        if not _is_int(week) or not -MAX_PAST_WEEKS <= week <= 0:
+            raise ValueError(f"week must be a whole number from -{MAX_PAST_WEEKS} to 0.")
         with self._lock:
             self._advance(now)
             self._update_voice(now, False)
             self._maybe_persist(now)
-            return self._state(now)
+            return self._state(now, week)
+
+    def wake_phrase(self) -> str:
+        with self._lock:
+            return self._settings["wakePhrase"]
 
     def set_settings(self, patch, now: int) -> dict:
         with self._lock:
@@ -451,9 +470,9 @@ class Dashboard:
 
     # Ausgabe
 
-    def _statistics(self, now: int) -> dict:
+    def _statistics(self, now: int, week: int = 0) -> dict:
         today = date.fromtimestamp(now)
-        monday = today - timedelta(days=today.weekday())
+        monday = today - timedelta(days=today.weekday()) + timedelta(weeks=week)
         totals = self._days
         if self._companion_tracking:
             totals = {}
@@ -466,21 +485,26 @@ class Dashboard:
         entries = [totals.get((monday + timedelta(days=i)).isoformat(), {}) for i in range(7)]
         seconds = [entry.get("seconds", 0) for entry in entries]
         sessions = sum(entry.get("sessions", 0) for entry in entries)
-        sample = self._demo and sum(seconds) == 0
+        earlier = any(key < monday.isoformat() and entry.get("seconds") for key, entry in totals.items())
+        sample = self._demo and week == 0 and sum(seconds) == 0
         if sample:
             seconds = [minutes * 60 for minutes in DEMO_MINUTES]
             sessions = sum(DEMO_SESSIONS)
+        today_seconds = (seconds[today.weekday()] if week == 0
+                         else totals.get(today.isoformat(), {}).get("seconds", 0))
         return {
             "weekSeconds": sum(seconds),
-            "todaySeconds": seconds[today.weekday()],
+            "todaySeconds": today_seconds,
             "todayDate": today.isoformat(),
+            "week": week,
+            "hasEarlier": earlier,
             "sessions": sessions,
             "days": [{"date": (monday + timedelta(days=i)).isoformat(), "seconds": value}
                      for i, value in enumerate(seconds)],
             "demo": sample,
         }
 
-    def _state(self, now: int) -> dict:
+    def _state(self, now: int, week: int = 0) -> dict:
         settings, timer, detection = self._settings, self._timer, self._detection
         connected = bool(self._observation
                          and now < self._observation.time + OBSERVATION_LIFETIME)
@@ -504,7 +528,7 @@ class Dashboard:
             "voice": {"cue": self._cue, "sequence": self._voice_sequence,
                       "localPlayback": self._playback.enabled,
                       "question": self._question_status},
-            "stats": self._statistics(now),
+            "stats": self._statistics(now, week),
         })
 
     # Speichern

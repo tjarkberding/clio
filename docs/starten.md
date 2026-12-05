@@ -30,7 +30,7 @@ Erwartet: `Clio läuft aus /home/clio/clio, Dashboard auf Port 8080.` Mit [einge
 ssh -i $env:USERPROFILE\.ssh\clio_pi -o IdentitiesOnly=yes -N -L 8080:127.0.0.1:8080 clio@100.118.14.120
 ```
 
-Das Fenster gibt nichts aus und muss offen bleiben. Dann http://127.0.0.1:8080 öffnen. Oben steht `Dashboard online`, im Tab *Companion* `Pi connected`.
+Das Fenster gibt nichts aus und muss offen bleiben. Dann http://127.0.0.1:8080 öffnen. Oben rechts steht `Clio connected`, sobald der Pi sich meldet, sonst `Clio disconnected`.
 
 ## 3. Lerneinheit
 

@@ -2,15 +2,30 @@ const find = (selector) => document.querySelector(selector);
 const findAll = (selector) => [...document.querySelectorAll(selector)];
 
 const routeNames = {
-  home: 'Home', companion: 'Companion', productivity: 'Productivity', pomodoro: 'Pomodoro',
+  home: 'Home', stats: 'Stats', focus: 'Focus', companion: 'Companion',
 };
 const phaseNames = { focus: 'Focus block', break: 'Short break', longBreak: 'Long break' };
 const eyePhaseNames = {
-  booting: 'Waking up', chill: 'Chill', attentive: 'Neutral', away: 'Looking away',
+  booting: 'Waking up', chill: 'Chill', attentive: 'Focused', away: 'Looking away',
   angry: 'Angry', angry_away: 'Angry · Looking away', satisfied: 'Satisfied', complete: 'Focus complete',
   desk_away: 'Away from desk', desk_angry: 'Angry · Away from desk',
 };
 const deskEyeArt = { desk_away: 'away', desk_angry: 'angry_away' };
+// The eye states a visitor can flip through. `matches` lists the live states a chip stands for.
+const previewPhases = [
+  { phase: 'attentive', label: 'Focused', matches: ['attentive', 'booting'],
+    text: 'Yellow eyes with the KIT iris. Clio watches you work and follows your face.' },
+  { phase: 'away', label: 'Looking away', matches: ['away', 'desk_away'],
+    text: 'A “!” in the eyes when your attention drifts or you leave the desk.' },
+  { phase: 'angry', label: 'Angry', matches: ['angry', 'angry_away', 'desk_angry'],
+    text: 'Red, narrowed eyes once a distraction, like a phone in view, goes on too long.' },
+  { phase: 'chill', label: 'Break', matches: ['chill'],
+    text: 'Relaxed green eyes during breaks and while the desk is empty.' },
+  { phase: 'satisfied', label: 'Back on track', matches: ['satisfied'],
+    text: 'A short green smile when you return to your work.' },
+  { phase: 'complete', label: 'Done', matches: ['complete'],
+    text: 'A little celebration when a focus block is finished.' },
+];
 const distractionNames = {
   absent: 'Away from desk',
   head_turned: 'Head turned away',
@@ -24,54 +39,74 @@ const dateLabel = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric'
 
 const settingsControls = findAll('[data-setting]');
 const timerButtons = findAll('[data-timer-action]');
-const faces = findAll('[data-face]');
-const form = find('#pomodoro-form');
+const modelFaces = findAll('[data-model]').map((stageElement) => window.buildClioModel(stageElement));
+const faces = [...findAll('[data-face]'), ...modelFaces];
+const previewFace = modelFaces[findAll('[data-model]').indexOf(find('#preview-stage'))];
+const form = find('#focus-form');
 const timingFields = [...form.querySelectorAll('input')];
-const stage = find('#preview-stage');
-const reminder = find('#preview-reminder');
+const wakeForm = find('#wake-form');
+const wakeInput = find('#wake-phrase');
+const personaForm = find('#persona-form');
+const personaText = find('#persona-text');
+const phraseAudio = find('#phrase-audio');
+const phraseButtons = findAll('[data-phrase]');
+const artButton = find('#art-button');
+const artList = find('#art-list');
+const chips = find('#phase-chips');
 const notice = find('#notice');
-const voiceCue = find('#voice-cue');
-const voicePreview = find('#voice-preview');
-const voiceStatus = find('#voice-status');
 const voiceQuestion = find('#voice-question');
-const voiceAudio = find('#voice-audio');
-const questionMessages = {
-  starting: 'Starting voice questions…',
-  ready: 'Say “Hey Clio” to ask a question.',
-  wakeOnly: 'Clio is listening for “Hey Clio”. Answers are not set up yet.',
+const weekPrevious = find('#week-prev');
+const weekNext = find('#week-next');
+const weekCurrent = find('#week-current');
+const questionMessages = (phrase) => ({
+  starting: 'Starting up the microphone…',
+  ready: `Say “${phrase}” to ask a question.`,
+  wakeOnly: `Clio listens for “${phrase}”. Answers aren’t set up yet.`,
   listening: 'Clio is listening…',
   thinking: 'Clio is thinking…',
   speaking: 'Clio is answering through its speaker.',
-  error: 'Clio couldn’t answer. Say “Hey Clio” to try again.',
+  error: `Clio couldn’t answer. Say “${phrase}” to try again.`,
   unavailable: 'Voice questions are unavailable. Check the speaker and the Pi logs.',
-};
+});
 let state;
 let online = false;
 let writing = false;
 let polling = false;
 let generation = 0;
 let timingEdited = false;
+let phraseEdited = false;
+let personaEdited = false;
+let playingPhrase;
 let pointer;
 let chartKey = '';
 let noticeTimer;
-let reminderTimer;
-let voicePlaying = false;
-let voiceRequest = 0;
-let voiceError = '';
+let previewPhase;
+let weekOffset = 0;
+let route = 'home';
+let attempted = false;
 
 function showPage(moveFocus = false) {
   const requested = location.hash.slice(1);
-  const route = Object.hasOwn(routeNames, requested) ? requested : 'home';
+  const previous = route;
+  route = Object.hasOwn(routeNames, requested) ? requested : 'home';
   findAll('.page').forEach((page) => { page.hidden = page.id !== `page-${route}`; });
   findAll('[data-route]').forEach((link) => {
     if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  find('#workspace-name').textContent = routeNames[route];
   document.title = route === 'home' ? 'Clio · Focus companion' : `${routeNames[route]} · Clio`;
   if (route !== 'companion') {
-    stopVoicePreview();
-    renderVoicePreview();
+    stopPhrase();
+    renderPersona();
+  }
+  if (route !== 'companion' && previewPhase) {
+    previewPhase = undefined;
+    renderPreview();
+  }
+  if (previous === 'stats' && route !== 'stats' && weekOffset !== 0) {
+    weekOffset = 0;
+    generation += 1;
+    refresh(true);
   }
   if (moveFocus) {
     const heading = find(`#page-${route} h1`);
@@ -85,11 +120,11 @@ function timeText(seconds, short = false) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds / 60) % 60;
   if (hours > 0) {
-    const label = short ? `${hours}h` : `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+    const label = short ? `${hours}h` : `${hours} h`;
     return minutes ? `${label} ${minutes}${short ? 'm' : ' min'}` : label;
   }
   if (seconds === 0 || minutes > 0) return `${minutes}${short ? 'm' : ' min'}`;
-  return `${seconds}${short ? 's' : seconds === 1 ? ' second' : ' seconds'}`;
+  return `${seconds}${short ? 's' : ' s'}`;
 }
 
 function clockText(seconds) {
@@ -101,47 +136,55 @@ function calendarDate(isoDate) {
 }
 
 function renderStatistics(stats) {
+  const past = stats.week < 0;
   find('#welcome-total').textContent = timeText(stats.weekSeconds);
   find('#week-metric').textContent = timeText(stats.weekSeconds);
-  find('#today-metric').textContent = timeText(stats.todaySeconds);
+  find('#week-label').textContent = past ? 'That week’s total focus' : 'This week’s total focus';
+  find('#sessions-label').textContent = past ? 'That week’s total sessions' : 'This week’s total sessions';
   find('#session-metric').textContent = stats.sessions;
   findAll('[data-demo]').forEach((tag) => { tag.hidden = !stats.demo; });
-  find('#empty-chart').hidden = stats.weekSeconds !== 0;
+  const empty = find('#empty-chart');
+  empty.hidden = stats.weekSeconds !== 0;
+  empty.textContent = past ? 'No focus time was recorded this week.' : 'Start a focus session to record time here.';
+  weekPrevious.disabled = !online || !stats.hasEarlier;
+  weekNext.disabled = !online || !past;
+  weekCurrent.disabled = !online || !past;
 
-  const key = JSON.stringify([stats.todayDate, stats.days]);
+  const dates = stats.days.map(({ date }) => calendarDate(date));
+  const range = `${dateLabel.format(dates[0])} – ${dateLabel.format(dates.at(-1))}`;
+  find('#week-range').textContent = past ? range : `This week · ${range}`;
+
+  const key = JSON.stringify([stats.todayDate, stats.week, stats.days]);
   if (key === chartKey) return;
   chartKey = key;
-  const dates = stats.days.map(({ date }) => calendarDate(date));
-  const scale = Math.max(60, ...stats.days.map(({ seconds }) => seconds));
-  if (dates.length) {
-    find('#week-range').textContent = `${dateLabel.format(dates[0])} – ${dateLabel.format(dates.at(-1))}`;
-  }
+  const scale = Math.max(...stats.days.map(({ seconds }) => seconds));
   const columns = stats.days.map(({ date, seconds }, index) => {
     const column = document.createElement('li');
     column.className = 'chart-day';
     column.dataset.today = String(date === stats.todayDate);
     column.setAttribute('aria-label', `${fullDay.format(dates[index])}, ${timeText(seconds)}`);
 
+    const plot = document.createElement('span');
+    plot.className = 'chart-plot';
+    plot.style.setProperty('--bar', `${seconds > 0 ? Math.max(3, (seconds / scale) * 88) : 0}%`);
     const amount = document.createElement('span');
     amount.className = 'amount';
     amount.textContent = timeText(seconds, true);
-    const track = document.createElement('span');
-    track.className = 'chart-track';
     const bar = document.createElement('span');
     bar.className = 'chart-bar';
-    bar.style.setProperty('--bar', `${(seconds / scale) * 100}%`);
-    track.append(bar);
+    bar.dataset.empty = String(seconds === 0);
+    plot.append(amount, bar);
     const day = document.createElement('span');
     day.className = 'day';
     day.textContent = dayName.format(dates[index]);
-    column.append(amount, track, day);
+    column.append(plot, day);
     for (const child of column.children) child.setAttribute('aria-hidden', 'true');
     return column;
   });
   find('#week-chart').replaceChildren(...columns);
 }
 
-function currentEyePhase() {
+function liveEyePhase() {
   const { phase } = state.timer;
   const { detection } = state.device;
   return detection?.eyePhase ?? (phase === 'focus' ? 'attentive' : 'chill');
@@ -150,59 +193,134 @@ function currentEyePhase() {
 function renderGaze() {
   if (!state) return;
   const { active, followFace } = state.settings;
-  const canFollow = ['attentive', 'away'].includes(currentEyePhase());
-  const position = active && followFace && canFollow ? (state.device.face ?? pointer) : undefined;
-  const x = (position?.x ?? 0) * 12;
-  const y = (position?.y ?? 0) * 9;
+  const position = state.device.face ?? pointer;
   for (const face of faces) {
-    face.style.setProperty('--look-x', `${x}cqw`);
-    face.style.setProperty('--look-y', `${y}cqh`);
+    const canFollow = ['attentive', 'away'].includes(face.dataset.eyePhase);
+    const target = active && followFace && canFollow ? position : undefined;
+    face.style.setProperty('--look-x', `${(target?.x ?? 0) * 12}cqw`);
+    face.style.setProperty('--look-y', `${(target?.y ?? 0) * 9}cqh`);
   }
 }
 
-function stopVoicePreview() {
-  if (!voicePlaying) return;
-  voicePlaying = false;
-  voiceRequest += 1;
-  voiceAudio.pause();
-  voiceAudio.currentTime = 0;
+function renderPreview() {
+  if (!chips.children.length) {
+    for (const { phase, label } of previewPhases) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.dataset.phase = phase;
+      chip.textContent = label;
+      chips.append(chip);
+    }
+  }
+  const live = state ? liveEyePhase() : undefined;
+  for (const chip of chips.children) {
+    const entry = previewPhases.find(({ phase }) => phase === chip.dataset.phase);
+    const isLive = Boolean(state?.settings.active) && entry.matches.includes(live);
+    chip.dataset.live = String(isLive);
+    chip.setAttribute('aria-pressed', String(previewPhase === entry.phase));
+    chip.title = isLive ? 'This is what Clio shows right now' : '';
+  }
+  const selected = previewPhases.find(({ phase }) => phase === previewPhase);
+  const current = previewPhases.find(({ matches }) => matches.includes(live));
+  const [lead, text] = selected ? ['Preview · ', selected.text]
+    : !state ? ['', 'Waiting for Clio.']
+      : !state.settings.active ? ['', 'Clio is off. Pick a state to see how it would look.']
+        : ['Live now · ', `${eyePhaseNames[live] ?? 'Chill'}${current ? `. ${current.text}` : ''}`];
+  const caption = find('#phase-caption');
+  if (caption.textContent !== lead + text) {
+    const strong = Object.assign(document.createElement('b'), { textContent: lead });
+    caption.replaceChildren(...(lead ? [strong] : []), text);
+  }
+  if (!state) return;
+  const shown = previewPhase ?? deskEyeArt[live] ?? live;
+  previewFace.dataset.eyePhase = shown;
+  previewFace.dataset.active = previewPhase || state.settings.active ? 'on' : 'off';
+  renderGaze();
 }
 
-function renderVoicePreview() {
+function renderConnection() {
+  const connected = online && state?.device.connected;
+  const status = find('#connection');
+  status.dataset.status = !attempted ? 'connecting' : connected ? 'connected' : 'disconnected';
+  find('#connection-label').textContent = status.dataset.status === 'connecting' ? 'Connecting'
+    : connected ? 'Clio connected' : 'Clio disconnected';
+}
+
+function renderWake() {
+  const disabled = !online || writing;
+  wakeInput.disabled = disabled;
+  wakeForm.querySelector('button').disabled = disabled;
+  if (state && !phraseEdited) wakeInput.value = state.settings.wakePhrase ?? '';
+  const { active, silentMode, wakePhrase } = state?.settings ?? {};
+  const message = !online ? 'Waiting for Clio to connect.'
+    : !active ? ''
+      : silentMode ? 'Silent mode keeps the microphone closed.'
+        : questionMessages(wakePhrase)[state.voice.question]
+          ?? 'Voice questions aren’t running on this Clio.';
+  if (voiceQuestion.textContent !== message) voiceQuestion.textContent = message;
+}
+
+const artNames = { cat: 'Cat eyes', pixel: 'Pixel eyes', calm: 'Calm eyes' };
+function renderArt(faceArt, disabled) {
+  artButton.disabled = disabled;
+  if (disabled) closeArt();
+  find('#art-label').textContent = artNames[faceArt];
+  artButton.querySelector('.dropdown-face').dataset.art = faceArt;
+  for (const option of artList.children) option.setAttribute('aria-selected', String(option.dataset.value === faceArt));
+}
+
+function closeArt(returnFocus = false) {
+  if (artList.hidden) return;
+  artList.hidden = true;
+  artButton.setAttribute('aria-expanded', 'false');
+  if (returnFocus) artButton.focus();
+}
+
+function openArt() {
+  artList.hidden = false;
+  artButton.setAttribute('aria-expanded', 'true');
+  artList.querySelector('[aria-selected="true"]')?.focus();
+}
+
+function chooseArt(option) {
+  closeArt(true);
+  if (option.dataset.value !== state?.settings.faceArt) update('/api/settings', 'PUT', { faceArt: option.dataset.value });
+}
+
+function stopPhrase() {
+  if (!playingPhrase) return;
+  playingPhrase = undefined;
+  phraseAudio.pause();
+  phraseAudio.currentTime = 0;
+}
+
+function renderPersona() {
+  const disabled = !online || writing;
+  personaText.disabled = disabled;
+  personaForm.querySelector('button[type="submit"]').disabled = disabled;
+  if (state && !personaEdited) personaText.value = state.settings.persona ?? '';
+  find('#persona-count').textContent = `${personaText.value.length} / 500`;
   const canPlay = online && state?.settings.active && !state.settings.silentMode;
-  if (!canPlay) stopVoicePreview();
-  voiceCue.disabled = !canPlay || writing;
-  voicePreview.disabled = !canPlay || (writing && !voicePlaying);
-  voicePreview.querySelector('span').textContent = voicePlaying ? 'Stop preview' : 'Play preview';
-  voicePreview.querySelector('use').setAttribute('href', voicePlaying ? '#icon-stop' : '#icon-play');
-  const status = !online
-    ? 'Waiting for Clio to connect.'
-    : !state.settings.active
-      ? 'Activate Clio to play a preview.'
-      : state.settings.silentMode
-        ? 'Silent mode is on.'
-        : voiceError || (voicePlaying ? 'Playing in this browser.' : 'Listen to a saved reminder in this browser.');
-  if (voiceStatus.textContent !== status) voiceStatus.textContent = status;
-}
-
-function voicePreviewFailed() {
-  if (!voicePlaying) return;
-  stopVoicePreview();
-  voiceError = 'This preview could not play. Try again.';
-  renderVoicePreview();
+  if (!canPlay) stopPhrase();
+  for (const button of phraseButtons) {
+    button.disabled = !canPlay;
+    button.title = canPlay ? '' : 'Activate Clio and turn off Silent mode to listen';
+    const playing = playingPhrase === button.dataset.phrase;
+    button.setAttribute('aria-pressed', String(playing));
+    button.querySelector('use').setAttribute('href', playing ? '#icon-stop' : '#icon-play');
+  }
 }
 
 function renderControls() {
-  const status = find('#connection');
-  status.dataset.status = online ? 'connected' : state ? 'offline' : 'connecting';
-  find('#connection-label').textContent = online ? 'Dashboard online' : 'Reconnecting';
-
+  renderConnection();
   const disabled = !online || writing;
   for (const input of settingsControls) {
     input.disabled = disabled;
     if (state) {
       const value = state.settings[input.dataset.setting];
-      input.checked = input.type === 'radio' ? input.value === value : value;
+      if (input.type === 'checkbox') input.checked = value;
+      else input.value = value;
     }
   }
   for (const field of timingFields) {
@@ -210,42 +328,28 @@ function renderControls() {
     if (state && !timingEdited) field.value = state.settings[field.name];
   }
   form.querySelector('button').disabled = disabled;
-  renderVoicePreview();
-  const questionStatus = state?.voice?.question;
-  voiceQuestion.hidden = !online || !questionStatus || !state.settings.active || state.settings.silentMode;
-  const questionMessage = questionMessages[questionStatus] ?? '';
-  if (voiceQuestion.textContent !== questionMessage) voiceQuestion.textContent = questionMessage;
+  renderWake();
+  renderPersona();
   if (!state) return;
 
-  const { active, faceArt, followFace, shootingMode, silentMode } = state.settings;
-  const { connected, face: position, tracking, detection } = state.device;
-  const eyePhase = currentEyePhase();
-  const eyeLabel = eyePhaseNames[eyePhase] ?? 'Chill';
+  const { active, faceArt, silentMode } = state.settings;
+  const { connected, tracking, detection } = state.device;
+  const live = liveEyePhase();
   for (const face of faces) {
     face.dataset.art = faceArt;
     face.dataset.active = active ? 'on' : 'off';
-    face.dataset.eyePhase = deskEyeArt[eyePhase] ?? eyePhase;
+    face.dataset.eyePhase = deskEyeArt[live] ?? live;
   }
   const presence = detection?.present === true ? 'At desk'
     : detection?.present === false ? 'Away from desk' : 'Presence unknown';
-  const live = distractionNames[detection?.reason] ?? presence;
-  const eyeSummary = deskEyeArt[eyePhase] || eyeLabel === live ? eyeLabel : `${eyeLabel} · ${live}`;
-  const connection = connected ? 'Pi connected' : tracking ? 'Pi disconnected' : 'Local preview';
-  find('#home-device-summary').textContent = !active ? 'Companion inactive'
-    : tracking ? (connected ? eyeSummary : connection)
-      : `${faceArt[0].toUpperCase()}${faceArt.slice(1)} eyes · ${silentMode ? 'Silent mode' : 'Reminders on'}`;
-  find('#preview-status').textContent = !active ? 'Inactive' : connection;
-  const detectionSummary = find('#detection-summary');
-  detectionSummary.hidden = !detection;
-  detectionSummary.textContent = detection?.reason
-    ? `${live} · ${timeText(detection.interruptionSeconds)} · Reminder level ${detection.escalationLevel}`
-    : live;
-  find('#tracking-summary').textContent = !active ? 'Activate Clio to turn on its eyes.'
-    : eyePhase === 'attentive' && followFace && position
-      ? 'Neutral · Following your face'
-      : eyeLabel;
-  reminder.disabled = disabled || !active || !shootingMode;
-  renderGaze();
+  const reason = distractionNames[detection?.reason] ?? presence;
+  const label = eyePhaseNames[live] ?? 'Chill';
+  const summary = deskEyeArt[live] || label === reason ? label : `${label} · ${reason}`;
+  find('#home-device-summary').textContent = !active ? 'Inactive'
+    : tracking ? (connected ? summary : 'Pi not connected')
+      : `${silentMode ? 'Silent' : 'Reminders on'} · ${faceArt} eyes`;
+  renderArt(faceArt, disabled);
+  renderPreview();
 }
 
 function render() {
@@ -253,6 +357,7 @@ function render() {
   if (!state) return;
   const { timer, settings } = state;
   const idle = timer.phase === 'idle';
+  find('#page-focus').classList.toggle('running', !idle);
   const label = idle ? 'Ready to focus' : `${phaseNames[timer.phase]} · ${timer.round > 0 ? `Round ${timer.round}` : 'In progress'}`;
   const remaining = idle ? settings.focusMinutes * 60 : timer.remainingSeconds;
   findAll('[data-timer-value]').forEach((item) => { item.textContent = clockText(remaining); });
@@ -260,11 +365,12 @@ function render() {
   findAll('[data-learning-progress]').forEach((item) => {
     item.hidden = timer.learningSeconds == null;
     if (!item.hidden) {
-      item.textContent = `${clockText(timer.learningSeconds)} learning time of ${clockText(timer.totalSeconds - remaining)} elapsed`;
+      item.textContent = `${clockText(timer.learningSeconds)} of ${clockText(timer.totalSeconds - remaining)} counted as learning time`;
     }
   });
-  const progress = find('[data-timer-progress]');
-  progress.value = idle ? 0 : (timer.totalSeconds - remaining) / timer.totalSeconds;
+  findAll('[data-timer-progress]').forEach((progress) => {
+    progress.value = idle || !timer.totalSeconds ? 0 : (timer.totalSeconds - remaining) / timer.totalSeconds;
+  });
   for (const button of timerButtons) {
     button.hidden = (button.dataset.timerAction === 'start') !== idle;
     button.disabled = !online || writing;
@@ -294,24 +400,29 @@ function showNotice(message = '', error = false) {
   if (message && !error) noticeTimer = window.setTimeout(() => showNotice(), 3500);
 }
 
-async function refresh() {
-  if (writing || polling || document.hidden) return;
+// Only the Stats page looks at other weeks; everywhere else shows the current one.
+const weekQuery = () => (route === 'stats' ? weekOffset : 0);
+
+async function refresh(force = false) {
+  if (writing || (!force && (document.hidden || polling))) return;
   const revision = generation;
   polling = true;
   try {
-    const result = await request('/api/state');
+    const result = await request(`/api/state?week=${weekQuery()}`);
     if (revision !== generation) return;
     if (!online) showNotice();
     state = result;
     online = true;
+    attempted = true;
     render();
   } catch {
     if (revision !== generation) return;
     online = false;
+    attempted = true;
     showNotice('Clio is reconnecting. Check that the dashboard server is running.', true);
     render();
   } finally {
-    polling = false;
+    if (revision === generation) polling = false;
   }
 }
 
@@ -319,25 +430,27 @@ async function update(path, method, values, onSaved = () => {}) {
   if (writing || !online) return;
   writing = true;
   generation += 1;
+  polling = false;
   showNotice();
   render();
   try {
-    state = await request(path, method, values);
+    const result = await request(path, method, values);
+    // Writes answer with the current week; the page may be showing another one.
+    state = weekQuery() === 0 ? result : { ...result, stats: state.stats };
     onSaved();
   } catch (error) {
     showNotice(error.message, true);
   } finally {
     writing = false;
     render();
+    if (weekQuery() !== 0) refresh();
   }
 }
 
 for (const input of settingsControls) {
   input.addEventListener('change', () => {
-    const setting = input.dataset.setting;
-    const value = input.type === 'radio' ? input.value : input.checked;
-    if ((setting === 'silentMode' && value) || (setting === 'active' && !value)) stopVoicePreview();
-    update('/api/settings', 'PUT', { [setting]: value });
+    const value = input.type === 'checkbox' ? input.checked : input.value;
+    update('/api/settings', 'PUT', { [input.dataset.setting]: value });
   });
 }
 for (const button of timerButtons) {
@@ -351,55 +464,117 @@ form.addEventListener('submit', (event) => {
   const values = Object.fromEntries(timingFields.map((field) => [field.name, field.valueAsNumber]));
   update('/api/settings', 'PUT', values, () => {
     timingEdited = false;
-    showNotice('Timer settings saved.');
+    showNotice('Rhythm saved.');
   });
 });
-
-stage.addEventListener('pointermove', (event) => {
-  const bounds = stage.getBoundingClientRect();
-  const normalize = (coordinate, extent) => Math.min(1, Math.max(-1, coordinate / extent * 2 - 1));
-  pointer = { x: normalize(event.clientX - bounds.left, bounds.width), y: normalize(event.clientY - bounds.top, bounds.height) };
-  renderGaze();
+personaText.addEventListener('input', () => {
+  personaEdited = true;
+  find('#persona-count').textContent = `${personaText.value.length} / 500`;
 });
-stage.addEventListener('pointerleave', () => {
-  pointer = undefined;
-  renderGaze();
+personaForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  update('/api/settings', 'PUT', { persona: personaText.value }, () => {
+    personaEdited = false;
+    showNotice('Persona saved.');
+  });
 });
-reminder.addEventListener('click', () => {
-  window.clearTimeout(reminderTimer);
-  stage.classList.remove('reminding');
-  void stage.offsetWidth;
-  stage.classList.add('reminding');
-  reminderTimer = window.setTimeout(() => stage.classList.remove('reminding'), 900);
+for (const button of phraseButtons) {
+  button.addEventListener('click', async () => {
+    if (playingPhrase === button.dataset.phrase) {
+      stopPhrase();
+      renderPersona();
+      return;
+    }
+    stopPhrase();
+    playingPhrase = button.dataset.phrase;
+    phraseAudio.src = playingPhrase;
+    renderPersona();
+    try {
+      await phraseAudio.play();
+    } catch {
+      stopPhrase();
+      renderPersona();
+      showNotice('This phrase could not play. Try again.', true);
+    }
+  });
+}
+phraseAudio.addEventListener('ended', () => { stopPhrase(); renderPersona(); });
+wakeInput.addEventListener('input', () => {
+  phraseEdited = true;
+  wakeInput.removeAttribute('aria-invalid');
 });
-
-voiceCue.addEventListener('change', () => {
-  voiceError = '';
-  stopVoicePreview();
-  renderVoicePreview();
-});
-voicePreview.addEventListener('click', async () => {
-  if (voicePlaying) {
-    stopVoicePreview();
-    renderVoicePreview();
+wakeForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const phrase = wakeInput.value.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!/^[a-z']+( [a-z']+){0,3}$/.test(phrase)) {
+    wakeInput.setAttribute('aria-invalid', 'true');
+    showNotice('The wake phrase can be one to four words, using letters only.', true);
+    wakeInput.focus();
     return;
   }
-  const currentRequest = ++voiceRequest;
-  voiceError = '';
-  voicePlaying = true;
-  renderVoicePreview();
-  voiceAudio.src = voiceCue.value;
-  try {
-    await voiceAudio.play();
-  } catch {
-    if (currentRequest === voiceRequest) voicePreviewFailed();
+  update('/api/settings', 'PUT', { wakePhrase: phrase }, () => {
+    phraseEdited = false;
+    showNotice(`Clio now listens for “${phrase}”.`);
+  });
+});
+chips.addEventListener('click', (event) => {
+  const chip = event.target.closest('.chip');
+  if (!chip) return;
+  previewPhase = previewPhase === chip.dataset.phase ? undefined : chip.dataset.phase;
+  renderPreview();
+});
+
+function changeWeek(change) {
+  weekOffset = Math.min(0, weekOffset + change);
+  generation += 1;
+  polling = false;
+  refresh(true);
+}
+weekPrevious.addEventListener('click', () => changeWeek(-1));
+weekNext.addEventListener('click', () => changeWeek(1));
+weekCurrent.addEventListener('click', () => changeWeek(-weekOffset));
+
+for (const area of findAll('.model-stage')) {
+  area.addEventListener('pointermove', (event) => {
+    const bounds = area.getBoundingClientRect();
+    const normalize = (coordinate, extent) => Math.min(1, Math.max(-1, coordinate / extent * 2 - 1));
+    pointer = { x: normalize(event.clientX - bounds.left, bounds.width), y: normalize(event.clientY - bounds.top, bounds.height) };
+    renderGaze();
+  });
+  area.addEventListener('pointerleave', () => {
+    pointer = undefined;
+    renderGaze();
+  });
+}
+for (const option of artList.children) option.tabIndex = -1;
+artButton.addEventListener('click', () => (artList.hidden ? openArt() : closeArt()));
+artButton.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (artList.hidden) openArt();
   }
 });
-voiceAudio.addEventListener('ended', () => {
-  stopVoicePreview();
-  renderVoicePreview();
+artList.addEventListener('click', (event) => {
+  const option = event.target.closest('[role="option"]');
+  if (option) chooseArt(option);
 });
-voiceAudio.addEventListener('error', voicePreviewFailed);
+artList.addEventListener('keydown', (event) => {
+  const options = [...artList.children];
+  const index = options.indexOf(document.activeElement);
+  const moves = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: options.length - 1 };
+  if (event.key in moves) {
+    event.preventDefault();
+    options[Math.min(options.length - 1, Math.max(0, moves[event.key]))].focus();
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    if (index >= 0) chooseArt(options[index]);
+  } else if (event.key === 'Escape' || event.key === 'Tab') {
+    closeArt(event.key === 'Escape');
+  }
+});
+document.addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('#art-dropdown')) closeArt();
+});
 
 find('.skip-link').addEventListener('click', (event) => {
   event.preventDefault();
@@ -407,13 +582,10 @@ find('.skip-link').addEventListener('click', (event) => {
 });
 window.addEventListener('hashchange', () => showPage(true));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    stopVoicePreview();
-    renderVoicePreview();
-  } else {
-    refresh();
-  }
+  if (!document.hidden) refresh();
 });
+renderPreview();
 showPage();
 refresh();
 window.setInterval(refresh, 1000);
+requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));

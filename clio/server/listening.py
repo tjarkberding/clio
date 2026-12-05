@@ -13,12 +13,16 @@ import subprocess
 SAMPLE_RATE = 24000
 BYTES_PER_SECOND = SAMPLE_RATE * 2
 POLL_INTERVAL = 0.1
-WAKE_WORDS = ("hey", "clio")
-WAKE_GRAMMAR = ("hey clio", "[unk]")  # [unk] fängt alles andere auf
+DEFAULT_WAKE_PHRASE = "hey clio"
 WAKE_CONFIDENCE = 0.8
 KEPT_BYTES = 20 * BYTES_PER_SECOND  # so weit zurück kann eine Frage nach dem Weckwort beginnen
 QUESTION_LIMIT = 15 * BYTES_PER_SECOND
 START_LIMIT = 5 * BYTES_PER_SECOND  # ohne ein Wort bis dahin kommt keine Frage mehr
+
+
+def wake_grammar(phrase: str) -> tuple[str, str]:
+    """Die Wortliste des Weckwort-Erkenners; [unk] fängt alles andere auf."""
+    return phrase, "[unk]"
 
 
 class Recorder:
@@ -53,13 +57,14 @@ class Recorder:
         self._process.stdout.close()
 
 
-def wait_for_wake_word(read, recognizer, listening) -> bytes | None:
-    """Wartet, solange listening() gilt, auf das Weckwort.
+def wait_for_wake_word(read, recognizer, listening, phrase=DEFAULT_WAKE_PHRASE) -> bytes | None:
+    """Wartet, solange listening() gilt, auf das Weckwort phrase.
 
-    recognizer: neuer Vosk-Erkenner mit WAKE_GRAMMAR und SetWords(True).
+    recognizer: neuer Vosk-Erkenner mit wake_grammar(phrase) und SetWords(True).
     Liefert den Ton, der nach dem Weckwort schon da ist: bei einer in einem Atemzug
     gesprochenen Frage ihr Anfang. None, wenn listening() vorher False wird.
     """
+    wanted = phrase.split()
     kept = bytearray()
     dropped = 0
     while listening():
@@ -69,11 +74,12 @@ def wait_for_wake_word(read, recognizer, listening) -> bytes | None:
         kept += chunk
         if recognizer.AcceptWaveform(chunk):
             words = json.loads(recognizer.Result()).get("result", [])
-            for first, second in zip(words, words[1:]):
-                if ((first["word"], second["word"]) == WAKE_WORDS
-                        and min(first["conf"], second["conf"]) >= WAKE_CONFIDENCE):
+            for start in range(len(words) - len(wanted) + 1):
+                heard = words[start:start + len(wanted)]
+                if ([word["word"] for word in heard] == wanted
+                        and min(word["conf"] for word in heard) >= WAKE_CONFIDENCE):
                     # Vosk zählt die Zeiten ab Beginn des Erkenners.
-                    end = int(second["end"] * SAMPLE_RATE) * 2
+                    end = int(heard[-1]["end"] * SAMPLE_RATE) * 2
                     return bytes(kept[max(0, end - dropped):])
         excess = len(kept) - KEPT_BYTES
         if excess > 0:
