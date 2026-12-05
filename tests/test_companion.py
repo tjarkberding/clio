@@ -2,7 +2,8 @@ import unittest
 
 from clio.companion import Companion
 from clio.console_companion_eyes import ConsoleCompanionEyes
-from clio.learning import Reason
+from clio.learning import Reason, Settings
+from clio.learning_unit import Command, Phase
 
 FPS = 15
 DESK = 5.0  # rohe Kopfdrehung beim Blick in die Arbeitsrichtung
@@ -16,16 +17,19 @@ LOWERED = 35.0
 class Scene:
     """Spielt Kamerabilder mit simulierter Zeit ab."""
 
-    def __init__(self):
+    def __init__(self, settings=Settings(), **thresholds):
         self.companion_eyes = ConsoleCompanionEyes(write=lambda line: None)
-        self.companion = Companion(0.0, self.companion_eyes)
+        self.companion = Companion(self.companion_eyes, settings, **thresholds)
+        self.companion.command(Command.START, 0.0)
         self.frames = 0
         self.status = None
         self.was_angry = False
 
-    def play(self, seconds, yaw, present=True, lids=None, lowered=None):
+    def play(self, seconds, yaw, present=True, lids=None, lowered=None, phone=None):
         for _ in range(round(seconds * FPS)):
-            self.status = self.companion.frame(self.frames / FPS, present, yaw, lids, lowered)
+            self.status = self.companion.frame(
+                self.frames / FPS, present, yaw, lids, lowered, phone
+            )
             self.was_angry = self.was_angry or self.companion_eyes.angry
             self.frames += 1
 
@@ -151,7 +155,7 @@ class CompanionTest(unittest.TestCase):
 
     def test_finishing_calms_the_companion_eyes(self):
         self.scene.play(12, AWAY)
-        self.scene.companion.finish(self.scene.frames / FPS)
+        self.scene.companion.command(Command.END, self.scene.frames / FPS)
 
         self.assertFalse(self.scene.companion_eyes.angry)
 
@@ -190,6 +194,104 @@ class CompanionTest(unittest.TestCase):
         self.scene.play(0.5, DESK, lids=OPEN, lowered=UPRIGHT)
 
         self.assertFalse(self.scene.companion_eyes.angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_the_pause_calms_the_companion_eyes_and_counts_nothing(self):
+        scene = Scene(Settings(block_duration=20, pause_duration=10))
+        scene.play(20, DESK, present=False)
+        self.assertTrue(scene.companion_eyes.angry)
+
+        scene.play(9, None, present=False)
+
+        self.assertEqual(scene.status.phase, Phase.PAUSE)
+        self.assertFalse(scene.companion_eyes.angry)
+        self.assertEqual(scene.status.escalation_level, 0)
+
+    def test_the_timeline_names_the_distraction(self):
+        turned = self.scene.frames / FPS
+        self.scene.play(12, AWAY)
+        self.scene.play(1, DESK)
+
+        (distraction,) = self.scene.companion.timeline(self.scene.frames / FPS)
+
+        self.assertEqual(distraction.reason, Reason.HEAD_TURNED)
+        self.assertAlmostEqual(distraction.start, turned, delta=0.5)
+
+    def test_eye_thresholds_can_be_configured(self):
+        scene = Scene(min_closed_score=0.9)
+        scene.play(15, DESK, lids=SHUT, lowered=UPRIGHT)
+
+        self.assertFalse(scene.was_angry)
+
+    def test_the_threshold_for_a_lowered_head_can_be_configured(self):
+        scene = Scene(max_lowered_degrees=40)
+        scene.play(15, DESK, lids=SHUT, lowered=LOWERED)
+
+        self.assertTrue(scene.was_angry)
+
+    def test_status_can_be_read_between_frames(self):
+        status = self.scene.companion.status(30)
+
+        self.assertEqual(status.phase, Phase.LEARNING_BLOCK)
+        self.assertEqual(status.block_time, 30)
+
+    def test_a_visible_phone_counts_as_distraction_after_ten_seconds(self):
+        appeared = self.scene.frames / FPS
+        self.scene.play(9.5, DESK, phone=True)
+        self.assertIsNone(self.scene.status.distraction)
+
+        self.scene.play(1.5, DESK, phone=True)
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
+        self.assertTrue(self.scene.companion_eyes.angry)
+        self.assertAlmostEqual(self.scene.status.learning_time, appeared)
+
+    def test_a_flickering_detection_still_counts_the_phone(self):
+        # Das Handy liegt still, die Objekterkennung sieht es nur ab und zu.
+        for _ in range(15):
+            self.scene.play(0.2, DESK, phone=True)
+            self.scene.play(0.6, DESK, phone=False)
+
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
+
+    def test_removing_the_phone_calms_the_companion_eyes(self):
+        appeared = self.scene.frames / FPS
+        self.scene.play(12, DESK, phone=True)
+        removed = self.scene.frames / FPS
+        self.scene.play(2.5, DESK, phone=False)
+
+        self.assertFalse(self.scene.companion_eyes.angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+        # Abgezogen wird nur die Zeit, in der das Handy da war.
+        now = (self.scene.frames - 1) / FPS
+        self.assertAlmostEqual(self.scene.status.learning_time, now - (removed - appeared))
+
+    def test_a_phone_visible_just_under_ten_seconds_does_not_count(self):
+        self.scene.play(9.5, DESK, phone=True)
+        self.scene.play(5, DESK, phone=False)
+
+        self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.learning_time, (self.scene.frames - 1) / FPS)
+
+    def test_a_detection_gap_of_over_a_second_does_not_restart_the_count(self):
+        self.scene.play(6, DESK, phone=True)
+        self.scene.play(1.5, DESK, phone=False)
+        self.scene.play(4, DESK, phone=True)
+
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
+
+    def test_frames_without_a_phone_search_do_not_end_the_interruption(self):
+        # Die Objekterkennung läuft nur auf jedem fünften Bild.
+        for _ in range(12 * FPS // 5):
+            self.scene.play(1 / FPS, DESK, phone=True)
+            self.scene.play(4 / FPS, DESK, phone=None)
+
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
+
+    def test_a_single_false_find_does_nothing(self):
+        self.scene.play(1 / FPS, DESK, phone=True)
+        self.scene.play(30, DESK, phone=False)
+
+        self.assertFalse(self.scene.was_angry)
         self.assertEqual(self.scene.status.interruption_time, 0)
 
 

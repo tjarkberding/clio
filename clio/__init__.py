@@ -3,7 +3,19 @@
 Tests ohne Kamera und Pi, im Wurzelverzeichnis des Repos: python -m unittest
 """
 
-from .learning import Learning, Reason, Settings, Status
+from .learning import Distraction, Learning, Reason, Settings, Status
+from .learning_unit import Command, LearningUnit, Phase, UnitStatus
 from .observation import Observation
 
-__all__ = ["Learning", "Observation", "Reason", "Settings", "Status"]
+__all__ = [
+    "Command",
+    "Distraction",
+    "Learning",
+    "LearningUnit",
+    "Observation",
+    "Phase",
+    "Reason",
+    "Settings",
+    "Status",
+    "UnitStatus",
+]

@@ -34,7 +34,13 @@ class EyeSmoother:
     Fehlmessungen nichts ändern.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        min_closed_score: float = MIN_CLOSED_SCORE,
+        max_lowered_degrees: float = MAX_LOWERED_DEGREES,
+    ) -> None:
+        self._min_closed_score = min_closed_score
+        self._max_lowered_degrees = max_lowered_degrees
         self._closure = RecentValues()
         self._lowered = RecentValues()
 
@@ -45,8 +51,8 @@ class EyeSmoother:
         closure_median = _median(self._closure.add(now, _finite(closure)))
         lowered_median = _median(self._lowered.add(now, _finite(lowered_degrees)))
         return (
-            None if closure_median is None else closure_median >= MIN_CLOSED_SCORE,
-            None if lowered_median is None else lowered_median <= MAX_LOWERED_DEGREES,
+            None if closure_median is None else closure_median >= self._min_closed_score,
+            None if lowered_median is None else lowered_median <= self._max_lowered_degrees,
         )
 
 

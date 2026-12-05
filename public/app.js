@@ -5,6 +5,7 @@ const routeNames = {
   home: 'Home', companion: 'Companion', productivity: 'Productivity', pomodoro: 'Pomodoro',
 };
 const phaseNames = { focus: 'Focus block', break: 'Short break', longBreak: 'Long break' };
+const eyePhaseNames = { chill: 'Chill', attentive: 'Attentive', angry: 'Angry' };
 const distractionNames = {
   absent: 'Away from desk',
   head_turned: 'Head turned away',
@@ -137,7 +138,8 @@ function renderStatistics(stats) {
 function renderGaze() {
   if (!state) return;
   const { active, followFace } = state.settings;
-  const position = active && followFace ? (state.device.face ?? pointer) : undefined;
+  const attentive = state.timer.phase === 'focus' && !(state.device.detection?.escalationLevel > 0);
+  const position = active && followFace && attentive ? (state.device.face ?? pointer) : undefined;
   const x = (position?.x ?? 0) * 7;
   const y = (position?.y ?? 0) * 5;
   for (const face of faces) {
@@ -205,9 +207,11 @@ function renderControls() {
 
   const { active, faceArt, followFace, shootingMode, silentMode } = state.settings;
   const { connected, face: position, tracking, detection } = state.device;
+  const eyePhase = state.timer.phase !== 'focus' ? 'chill' : detection?.escalationLevel > 0 ? 'angry' : 'attentive';
   for (const face of faces) {
     face.dataset.art = faceArt;
     face.dataset.active = active ? 'on' : 'off';
+    face.dataset.eyePhase = eyePhase;
   }
   const presence = detection?.present === true ? 'At desk'
     : detection?.present === false ? 'Away from desk' : 'Presence unknown';
@@ -222,13 +226,10 @@ function renderControls() {
   detectionSummary.textContent = detection?.reason
     ? `${live} · ${timeText(detection.interruptionSeconds)} · Reminder level ${detection.escalationLevel}`
     : live;
-  find('#tracking-summary').textContent = !active
-    ? 'Activate Clio to turn on its eyes.'
-    : !followFace
-      ? 'Turn on face following to preview a moving gaze.'
-      : position
-        ? 'The eyes are following the face position reported by your Pi.'
-        : 'Move your pointer across the preview to try face following.';
+  find('#tracking-summary').textContent = !active ? 'Activate Clio to turn on its eyes.'
+    : eyePhase === 'attentive' && followFace && position
+      ? 'Attentive · Following your face'
+      : eyePhaseNames[eyePhase];
   reminder.disabled = disabled || !active || !shootingMode;
   renderGaze();
 }

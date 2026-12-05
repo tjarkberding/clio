@@ -84,6 +84,8 @@ Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they dif
 
 The Companion tab shows **Pi connected** and the current detection. Start, skip, and end focus blocks with the dashboard's Pomodoro controls. During a focus block, the Python Companion reports its cumulative learning time, including deductions determined by the detection logic. Home and Productivity use that measured total. The Pomodoro tab shows learning time next to elapsed time. Each block is assigned to its start date for daily and weekly statistics.
 
+The eyes are light green during idle and breaks. They turn yellow during a focus block and follow the detected face on both displays when **Follow face with eyes** is on. A sustained distraction makes the eyes red at the first reminder threshold of ten seconds by default. A phone in the camera's view makes the eyes red on detection. The learning-time deduction still follows the configured tolerance.
+
 The connection uses `POST /api/companion` for presence, normalized face coordinates, distraction status, and learning time. Camera images stay on the Pi. After five seconds without a report, the dashboard marks the Pi disconnected and keeps the last reported total. The existing `POST /api/observation` endpoint still accepts normalized gaze and optional productivity updates for timer-based clients.
 
 - `GET /api/state` returns Companion settings, detection, gaze position, timer state, weekly statistics, and the current voice cue.

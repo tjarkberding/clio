@@ -56,7 +56,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 
 **Module**
 - **Erkennung:** öffnet die Kamera einmal, gibt jedes Bild an alle Erkennungsteile und macht daraus Momentbeobachtungen. Sie kennt keine Schwellen und keine Lerneinheit. Teile: Pose (anwesend), Gesicht und Augen (rohe Kopfdrehung, Lidschluss, Blickrichtung; die Arbeitsrichtung legt die Lernlogik fest und rechnet relativ dazu), Objekte (Handy).
-- **Lernlogik:** nimmt Beobachtungen mit Zeitstempel und Befehle (Start, Ende) entgegen und liefert Phase, laufende Ablenkung mit Anlass, Eskalationsstufe und Lernzeit. Die Zeit wird von außen übergeben.
+- **Lernlogik:** nimmt Beobachtungen mit Zeitstempel und Befehle (Start, Ende) entgegen und liefert Phase, laufende Ablenkung mit Anlass, Eskalationsstufe, Lernzeit, die Zeit aller Lernblöcke und die Zeitleiste der Ablenkungen. Die Zeit wird von außen übergeben (`LearningUnit` in `clio/learning_unit.py`).
 - **Ausgabe:** setzt die Eskalationsstufe in Companion-Augen, Ansage und Licht um.
 - **Bedienung:** Button und Dashboard erzeugen dieselben Befehle.
 - **Dashboard:** vom Pi ausgelieferte Webseite mit Live-Status, Lernzeit und Zeitleiste, ohne Kamerabild.
@@ -68,12 +68,17 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 
 **Regeln**
 - Lernzeit ist die Zeit aller Lernblöcke abzüglich Ablenkung und Abwesenheit.
+- Nach dem Start wechseln Lernblock (25 min) und Pause (5 min), bis das Ende kommt. Start während einer Lerneinheit und Ende ohne eine werden ignoriert. Ein neuer Start beginnt bei null.
+- Mit dem Lernblock endet auch die laufende Unterbrechung; unter der Toleranzschwelle zählt sie nicht.
+- Zeitleiste: je Ablenkung (auch Abwesenheit) Beginn, Ende und Anlass. Wechselte der Anlass, steht dort der, der am längsten gemeldet wurde. Bei einer laufenden ist das Ende noch offen.
+- Demo-Modus (`--demo`): Lernblock 2 min, Pause 30 s, Toleranzschwelle 5 s, Leiter bei 5, 10 und 20 s (Startwerte, noch nicht geprobt). Einzelne Werte lassen sich beim Start überschreiben, solange Toleranzschwelle und Leiter zueinander passen (Toleranzschwelle höchstens Stufe 1).
 - Toleranzschwelle 10 s, Leiter bei 10, 20 und 40 s; alle Werte einstellbar.
 - Eine Unterbrechung ist die laufende Zeit mit erkanntem Anlass, auch unter der Toleranzschwelle. Wechselt der Anlass, läuft sie weiter. Sie endet sofort, wenn alle erkannten Anlässe klar verneint sind.
 - Kurze Lücken (Startwert 2 s, einstellbar), damit eine flackernde Erkennung die Leiter nicht ständig zurücksetzt: Wird kein Anlass mehr erkannt, aber mindestens einer ist nur unbekannt, ruht die Unterbrechung und die Eskalationsstufe steigt nicht. Wird innerhalb der Lücke wieder ein Anlass erkannt, zählt die Lücke mit zur Unterbrechung. Sonst endet die Unterbrechung am Beginn der Lücke, und die Lücke zählt als Lernzeit.
 - Weggedrehter Kopf außer Sicht (ADR 0006): Ist die Kopfdrehung unbekannt, während die Person anwesend ist, und war die zuletzt bekannte Kopfdrehung weggedreht oder zeigen mindestens zwei der letzten fünf Bilder mit Gesicht den Kopf weggedreht, zählt der Kopf weiter als weggedreht, bis wieder eine Kopfdrehung in Arbeitsrichtung vorliegt.
 - Augen geschlossen und Kopf aufrecht: Median der letzten 0,5 s; geschlossen ab einem Lidschlusswert von 0,5 beim offeneren Auge, aufrecht bis 15 Grad gesenkt gegen die Kamera (Startwerte, am Pi erst in einem kurzen Lauf geprüft).
-- Arbeitsrichtung: Median der Kopfdrehung aus den ersten 3 s (einstellbar). War die Kopfdrehung dabei in weniger als der Hälfte der Beobachtungen oder weniger als fünfmal bekannt, beginnt die Messung von vorn. Solange gemessen wird, zählt Kopfdrehung nicht, alles andere schon.
+- Handy: Gesucht wird nur auf jedem n-ten Bild (Startwert 5, einstellbar); ein Fund gilt bis zur nächsten Suche. Weil die Objekterkennung ein liegendes Handy nicht jedes Mal findet, ist es bis 2 s nach dem letzten Fund (Startwert) unbekannt statt verneint, es gilt also die Regel für kurze Lücken. Nach dem Wegnehmen werden die Companion-Augen deshalb erst nach etwa 2 s ruhig; diese Zeit wird nicht abgezogen.
+- Arbeitsrichtung: Median der Kopfdrehung aus den ersten 3 s nach dem Start (einstellbar), gültig für die ganze Lerneinheit; kam im Lernblock keine zustande, wird im nächsten neu gemessen. War die Kopfdrehung dabei in weniger als der Hälfte der Beobachtungen oder weniger als fünfmal bekannt, beginnt die Messung von vorn. Solange gemessen wird, zählt Kopfdrehung nicht, alles andere schon.
 - Ansagen sind vorab mit ElevenLabs erzeugte Audiodateien.
 - Es werden keine Daten über mehrere Tage benötigt.
 
@@ -103,13 +108,13 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Aufteilung:** Person 1 Eye-Tracking, Person 2 Pose-Tracking, Person 3 Dashboard, Person 4 CAD und Hardware.
 
 **Risiken**
-- Pose und Gesicht zusammen schaffen 15 Bilder/s, so viel wie die Kamera liefert (Pi, 05.12.2026). Mit der Objekterkennung fürs Handy ist die Bildrate ungemessen; notfalls das Handy nur auf jedem n-ten Bild suchen.
+- Pose und Gesicht zusammen schaffen 15 Bilder/s, so viel wie die Kamera liefert (Pi, 05.12.2026). Mit der Handysuche auf jedem 5. Bild reichte die Bildrate am Pi (05.12.2026, noch ohne Lidschluss, ohne mitgeschriebene Werte); eine Suche dauert etwa 90 ms. Auch zusammen mit dem Lidschluss reichte sie.
 - Stromversorgung der Kamera über USB prüfen (Netzteil des Pi, notfalls Y-Adapter oder aktiver USB-3-Hub).
 - USB-3-Kabel (USB-C) für die Kamera prüfen: Bisher lief sie nur mit USB 2.
 - Der Pi 5 hat keine Klinkenbuchse: Der Lautsprecher braucht USB, Bluetooth, HDMI oder einen I2S-DAC.
 - Ohne `dtoverlay=spi1-1cs` in `/boot/firmware/config.txt` braucht das rechte Display etwa 6 s je Bild und hält dabei alles an.
 - Wird keine Pose erkannt, gilt die Person als abwesend, nicht als unbekannt. Beim tiefen Beugen stand am Pi einmal etwa 4 s `anwesend: nein`.
-- Handy auf dem Tisch oder zurückgelehnte Person können außerhalb des Bildes liegen: am echten Platz prüfen.
+- Handy auf dem Tisch oder zurückgelehnte Person können außerhalb des Bildes liegen. Das Handy auf dem Tisch lag am echten Platz im Bild (05.12.2026); nach jedem Umstellen der Kamera neu prüfen.
 - Lidschluss und besonders Blickrichtung sind unsicher.
 - Der Autofokus kann während der Erkennung nachregeln; notfalls fest einstellen.
 - Die Kopfdrehung kommt aus der Kopflage des Gesichtsmodells, weil die Pose-Ohrpunkte auf dem Pi versagt haben. Bei sehr weit gedrehtem Kopf wird kein Gesicht erkannt; die Drehung ist dann unbekannt und zählt nur nach ADR 0006 weiter als weggedreht.
@@ -117,4 +122,4 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Offen**
 - Blickrichtung nur, falls nach dem Lidschluss Zeit bleibt; sonst bleibt „Blick abgewandt“ unbekannt
 - Spätester Termin für den Druckauftrag des Gehäuses
-- Verkürzte Zeiten im Demo-Modus
+- Verkürzte Zeiten im Demo-Modus proben

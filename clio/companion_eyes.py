@@ -13,6 +13,11 @@ class Mood(Enum):
     CALM = (0, 200, 255)
     ANGRY = (255, 40, 0)
 
+class EyePhase(Enum):
+    CHILL = (191, 227, 176)
+    ATTENTIVE = (244, 204, 114)
+    ANGRY = (233, 111, 101)
+
 
 _BACKGROUND = bytes((0, 0, 0))
 FACE_ART = ("cat", "pixel", "calm")
@@ -39,12 +44,15 @@ class CompanionEyes:
         self._show = show
         self._mood: Mood | None = None  # noch nichts gezeigt
         self._face_art: str | None = None
+        self._presentation: tuple[EyePhase | None, int, int] | None = None
 
     def set_face_art(self, face_art: str) -> None:
         if face_art not in FACE_ART or face_art == self._face_art:
             return
         self._face_art = face_art
-        if self._mood is not None:
+        if self._presentation is not None:
+            self._draw_phase(*self._presentation)
+        elif self._mood is not None:
             self._draw(self._mood)
 
     def update(self, escalation_level: int) -> None:
@@ -56,6 +64,61 @@ class CompanionEyes:
     def _draw(self, mood: Mood) -> None:
         # Die Nase liegt zwischen den Displays: rechts vom linken, links vom rechten.
         self._show(_render(mood, 1, self._face_art), _render(mood, -1, self._face_art))
+
+    def show_phase(self, phase: EyePhase | None, position=None) -> None:
+        x, y = position if phase is EyePhase.ATTENTIVE and position else (0, 0)
+        presentation = phase, 4 * round(x * 5), 4 * round(y * 3)
+        if presentation != self._presentation:
+            self._draw_phase(*presentation)
+            self._presentation = presentation
+
+    def _draw_phase(self, phase: EyePhase | None, x: int, y: int) -> None:
+        art = self._face_art or "cat"
+        self._show(*(_shift(_render_phase(phase, art, side), x, y) for side in (1, -1)))
+
+
+@cache
+def _render_phase(phase: EyePhase | None, art: str, side: int) -> bytes:
+    width, height = SIZE
+    if phase is None:
+        return _BACKGROUND * (width * height)
+    color = bytes(phase.value)
+    return b"".join(
+        color if _phase_is_lit(x - _CENTER_X, y - _CENTER_Y, phase, art, side) else _BACKGROUND
+        for y in range(height) for x in range(width)
+    )
+
+
+def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
+    if phase is EyePhase.ANGRY:
+        brow = abs(x) <= 46 and abs(y + 21 - 0.30 * side * x) <= 4
+        return brow or (y >= -5 and _art_is_lit(x, y - 10, art, side))
+    if phase is EyePhase.CHILL:
+        if art == "cat":
+            return abs(x) <= 48 and abs(y + 17 - (x / 15) ** 2) <= 4
+        return _art_is_lit(x, y + 3, art, side)
+    if art == "cat":
+        return (x / 39) ** 2 + (y / 32) ** 2 <= 1 and not (abs(x) < 6 and abs(y) < 19)
+    if art == "calm":
+        return (x / 34) ** 2 + (y / 23) ** 2 <= 1 and not (x * x + y * y < 64)
+    return _art_is_lit(x, y, art, side)
+
+
+def _shift(frame: bytes, x: int, y: int) -> bytes:
+    if not (x or y):
+        return frame
+    width, height = SIZE
+    stride = width * 3
+    padding = _BACKGROUND * abs(x)
+    rows = []
+    for row in range(height):
+        source = row - y
+        if not 0 <= source < height:
+            rows.append(_BACKGROUND * width)
+        else:
+            pixels = frame[source * stride : (source + 1) * stride]
+            rows.append(padding + pixels[:stride - len(padding)] if x >= 0 else pixels[len(padding):] + padding)
+    return b"".join(rows)
 
 
 @cache

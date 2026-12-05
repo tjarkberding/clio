@@ -3,6 +3,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
+from clio.companion_eyes import EyePhase
 from clio.dashboard_link import DashboardLink
 
 
@@ -10,7 +11,7 @@ class DashboardLinkTest(unittest.TestCase):
     def test_draws_calm_eyes_before_the_first_focus_block(self):
         eyes = Mock()
         DashboardLink("http://dashboard", eyes)
-        eyes.update.assert_called_once_with(0)
+        eyes.show_phase.assert_called_once_with(EyePhase.CHILL)
 
     def test_reads_face_art_from_dashboard_while_idle(self):
         eyes = Mock()
@@ -25,6 +26,7 @@ class DashboardLinkTest(unittest.TestCase):
 
     def test_publishes_main_learning_time_after_a_retroactive_deduction(self):
         reports = []
+        eyes = Mock()
         block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
 
         def exchange(request, **_):
@@ -38,13 +40,15 @@ class DashboardLinkTest(unittest.TestCase):
             patch("clio.dashboard_link.time.monotonic", return_value=0),
             patch("clio.dashboard_link.urlopen", side_effect=exchange),
         ):
-            link = DashboardLink("http://dashboard", self)
+            link = DashboardLink("http://dashboard", eyes)
             for step in range(24):
                 now = step / 2
                 present = now < 2
                 link.frame(now, present, None, None, None, (0.25, -0.5) if present else None)
             provisional = reports[-1]
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
             link.frame(12, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
 
         self.assertEqual((reports[0]["x"], reports[0]["y"]), (0.25, -0.5))
         self.assertIsNone(reports[0]["learning"])
@@ -54,11 +58,27 @@ class DashboardLinkTest(unittest.TestCase):
         self.assertEqual(reports[-1]["reason"], "absent")
         self.assertEqual(reports[-1]["escalationLevel"], 1)
 
-    def update(self, escalation_level):
-        pass
+    def test_following_starts_in_attention_and_phone_switches_to_angry_immediately(self):
+        eyes = Mock()
+        block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
 
-    def set_face_art(self, face_art):
-        pass
+        def exchange(request, **_):
+            payload = ({"settings": {"faceArt": "cat", "followFace": True}}
+                       if isinstance(request, str)
+                       else {"tracking": True, "active": True, "block": block})
+            return io.BytesIO(json.dumps(payload).encode())
+
+        with (
+            patch("clio.dashboard_link.time.time", return_value=1000),
+            patch("clio.dashboard_link.time.monotonic", return_value=0),
+            patch("clio.dashboard_link.urlopen", side_effect=exchange),
+        ):
+            link = DashboardLink("http://dashboard", eyes)
+            link.frame(0, True, 0, None, None, (0.4, -0.5))
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, (0.4, -0.5))
+            status = link.frame(0.5, True, 0, None, None, (0.4, -0.5), phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            self.assertEqual(status.escalation_level, 0)
 
 
 if __name__ == "__main__":

@@ -3,12 +3,14 @@
 import json
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.request import Request, urlopen
 
 from .companion import Companion
-from .companion_eyes import FACE_ART
-from .learning import Status
+from .companion_eyes import FACE_ART, EyePhase
+from .eyes import MAX_LOWERED_DEGREES, MIN_CLOSED_SCORE
+from .learning import Settings
+from .learning_unit import Command, Phase, UnitStatus
 
 REPORT_INTERVAL = 0.5
 REQUEST_TIMEOUT = 0.3
@@ -22,7 +24,8 @@ class Block:
     previous_seconds: float
     companion: Companion
     observed_at: float
-    status: Status | None = None
+    status: UnitStatus | None = None
+    phone_visible: bool = False
 
     @property
     def learning_seconds(self) -> float:
@@ -32,22 +35,24 @@ class Block:
 class DashboardLink:
     """Der Dashboard-Timer gibt die Blöcke vor. Companion berechnet ihre Lernzeit."""
 
-    def __init__(self, base_url: str, companion_eyes):
+    def __init__(self, base_url: str, companion_eyes, settings=Settings(),
+                 closed_score=MIN_CLOSED_SCORE, max_lowered=MAX_LOWERED_DEGREES):
         self._url = base_url.rstrip("/") + "/api/companion"
         self._state_url = base_url.rstrip("/") + "/api/state"
         self._eyes = companion_eyes
+        self._settings = settings
+        self._closed_score = closed_score
+        self._max_lowered = max_lowered
         self._wall_offset = time.time() - time.monotonic()
         self._next_report = 0.0
         self._block: Block | None = None
         self._active = True
+        self._follow_face = False
         self._available = None
         self._detection = (None, None, None)
         self._face_art = "cat"
         self._eyes.set_face_art(self._face_art)
-        self.update(0)
-
-    def update(self, escalation_level: int) -> None:
-        self._eyes.update(escalation_level if self._active else 0)
+        self._eyes.show_phase(EyePhase.CHILL)
 
     def frame(
         self,
@@ -57,7 +62,8 @@ class DashboardLink:
         closure: float | None,
         lowered: float | None,
         position: tuple[float, float] | None = None,
-    ) -> Status | None:
+        phone_visible: bool | None = None,
+    ) -> UnitStatus | None:
         self._detection = (bool(present), *(position or (None, None)))
         block = self._block
         if block and now >= block.deadline:
@@ -66,26 +72,48 @@ class DashboardLink:
         elif block:
             if now - block.observed_at > MAX_FRAME_GAP:
                 block.previous_seconds = block.learning_seconds
-                block.companion = Companion(now, self)
-            block.status = block.companion.frame(now, present, yaw, closure, lowered)
+                block.companion = self._start_companion(now, block.deadline)
+                block.phone_visible = False
+            block.status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible)
+            if block.companion.phone_visible is not None:
+                block.phone_visible = block.companion.phone_visible
             block.observed_at = now
 
         if now >= self._next_report:
             self._next_report = now + REPORT_INTERVAL
             self._exchange(now)
+        self._show_eyes(now, position)
         return self._block.status if self._block else None
 
     def finish(self, now: float) -> None:
         if self._block and self._block.status:
             self._finish_block(self._block.observed_at)
             self._exchange(now)
-        self._eyes.update(0)
+        self._eyes.show_phase(EyePhase.CHILL if self._active else None)
 
     def _finish_block(self, when: float) -> None:
         block = self._block
-        if block and block.status and not block.status.finished:
-            block.status = block.companion.finish(when)
+        if block and block.status and block.status.phase is not Phase.ENDED:
+            block.status = block.companion.command(Command.END, when)
             block.observed_at = when
+            block.phone_visible = False
+
+    def _start_companion(self, now: float, deadline: float) -> Companion:
+        settings = replace(self._settings, block_duration=max(1, deadline - now))
+        companion = Companion(None, settings, self._closed_score, self._max_lowered)
+        companion.command(Command.START, now)
+        return companion
+
+    def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
+        block = self._block
+        if not self._active:
+            self._eyes.show_phase(None)
+        elif not block or now >= block.deadline:
+            self._eyes.show_phase(EyePhase.CHILL)
+        elif block.phone_visible or (block.status and block.status.escalation_level > 0):
+            self._eyes.show_phase(EyePhase.ANGRY)
+        else:
+            self._eyes.show_phase(EyePhase.ATTENTIVE, position if self._follow_face else None)
 
     def _exchange(self, now: float) -> None:
         block = self._block
@@ -95,9 +123,10 @@ class DashboardLink:
             "x": x,
             "y": y,
             "present": present,
-            "reason": status.distraction.value if status and status.distraction else None,
+            "reason": "phone" if block and block.phone_visible
+            else status.distraction.value if status and status.distraction else None,
             "interruptionSeconds": int(status.interruption_time) if status else 0,
-            "escalationLevel": status.escalation_level if status else 0,
+            "escalationLevel": max(int(block.phone_visible), status.escalation_level) if block and status else 0,
             "learning": {
                 "id": block.id,
                 "seconds": max(0, int(block.learning_seconds)),
@@ -122,24 +151,22 @@ class DashboardLink:
         self._available = True
         self._active = control["active"]
         self._refresh_face_art()
-        if not self._active:
-            self._eyes.update(0)
         pending = control["block"]
         if pending is None:
-            if block:
-                self._eyes.update(0)
             self._block = None
         elif not block or block.id != pending["id"]:
             deadline = pending["endsAt"] - self._wall_offset
             self._block = Block(pending["id"], deadline, pending["learningSeconds"],
-                                Companion(now, self), now)
+                                self._start_companion(now, deadline), now)
 
     def _refresh_face_art(self) -> None:
         try:
             with urlopen(self._state_url, timeout=REQUEST_TIMEOUT) as response:
-                face_art = json.load(response)["settings"]["faceArt"]
+                settings = json.load(response)["settings"]
+                face_art = settings["faceArt"]
         except (OSError, ValueError, KeyError, TypeError):
             return
+        self._follow_face = settings.get("followFace") is True
         if face_art in FACE_ART and face_art != self._face_art:
             self._eyes.set_face_art(face_art)
             self._face_art = face_art
