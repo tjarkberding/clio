@@ -48,12 +48,16 @@ def main() -> None:
 class AllCompanionEyes:
     """Gibt die Eskalationsstufe an mehrere Ausgaben der Companion-Augen weiter."""
 
-    def __init__(self, *outputs) -> None:
-        self._outputs = outputs
+    def __init__(self, console, displays: CompanionEyes) -> None:
+        self._console = console
+        self._displays = displays
 
     def update(self, escalation_level: int) -> None:
-        for output in self._outputs:
-            output.update(escalation_level)
+        self._console.update(escalation_level)
+        self._displays.update(escalation_level)
+
+    def set_face_art(self, face_art: str) -> None:
+        self._displays.set_face_art(face_art)
 
 
 def run(camera, face_model, pose_model, companion_eyes, seconds: float | None,

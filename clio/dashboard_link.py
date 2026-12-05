@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from urllib.request import Request, urlopen
 
 from .companion import Companion
+from .companion_eyes import FACE_ART
 from .learning import Status
 
 REPORT_INTERVAL = 0.5
@@ -33,6 +34,7 @@ class DashboardLink:
 
     def __init__(self, base_url: str, companion_eyes):
         self._url = base_url.rstrip("/") + "/api/companion"
+        self._state_url = base_url.rstrip("/") + "/api/state"
         self._eyes = companion_eyes
         self._wall_offset = time.time() - time.monotonic()
         self._next_report = 0.0
@@ -40,6 +42,8 @@ class DashboardLink:
         self._active = True
         self._available = None
         self._detection = (None, None, None)
+        self._face_art = "cat"
+        self._eyes.set_face_art(self._face_art)
         self.update(0)
 
     def update(self, escalation_level: int) -> None:
@@ -117,6 +121,7 @@ class DashboardLink:
             print("Dashboard verbunden.", flush=True)
         self._available = True
         self._active = control["active"]
+        self._refresh_face_art()
         if not self._active:
             self._eyes.update(0)
         pending = control["block"]
@@ -128,3 +133,14 @@ class DashboardLink:
             deadline = pending["endsAt"] - self._wall_offset
             self._block = Block(pending["id"], deadline, pending["learningSeconds"],
                                 Companion(now, self), now)
+
+    def _refresh_face_art(self) -> None:
+        try:
+            with urlopen(self._state_url, timeout=REQUEST_TIMEOUT) as response:
+                face_art = json.load(response)["settings"]["faceArt"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        if face_art in FACE_ART and face_art != self._face_art:
+            self._eyes.set_face_art(face_art)
+            self._face_art = face_art
+            print(f"Companion-Augen: Design {face_art}", flush=True)

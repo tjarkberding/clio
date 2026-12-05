@@ -12,11 +12,24 @@ class DashboardLinkTest(unittest.TestCase):
         DashboardLink("http://dashboard", eyes)
         eyes.update.assert_called_once_with(0)
 
+    def test_reads_face_art_from_dashboard_while_idle(self):
+        eyes = Mock()
+        with patch("clio.dashboard_link.urlopen", side_effect=[
+            io.BytesIO(b'{"tracking": true, "active": true, "block": null}'),
+            io.BytesIO(b'{"settings": {"faceArt": "pixel"}}'),
+        ]):
+            link = DashboardLink("http://dashboard", eyes)
+            link.frame(1, True, None, None, None)
+
+        self.assertEqual([call.args for call in eyes.set_face_art.call_args_list], [("cat",), ("pixel",)])
+
     def test_publishes_main_learning_time_after_a_retroactive_deduction(self):
         reports = []
         block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
 
         def exchange(request, **_):
+            if request == "http://dashboard/api/state":
+                return io.BytesIO(b'{"settings": {"faceArt": "cat"}}')
             reports.append(json.loads(request.data))
             return io.BytesIO(json.dumps({"tracking": True, "active": True, "block": block}).encode())
 
@@ -42,6 +55,9 @@ class DashboardLinkTest(unittest.TestCase):
         self.assertEqual(reports[-1]["escalationLevel"], 1)
 
     def update(self, escalation_level):
+        pass
+
+    def set_face_art(self, face_art):
         pass
 
 
