@@ -2,6 +2,7 @@ import unittest
 
 from clio.companion import Companion
 from clio.console_companion_eyes import ConsoleCompanionEyes
+from clio.learning import Reason
 
 FPS = 15
 DESK = 5.0  # rohe Kopfdrehung beim Blick in die Arbeitsrichtung
@@ -124,6 +125,25 @@ class CompanionTest(unittest.TestCase):
         self.scene.play(30, None)
 
         self.assertFalse(self.scene.was_angry)
+
+    def test_leaving_counts_as_absence_after_ten_seconds_from_the_beginning(self):
+        left = self.scene.frames / FPS
+        self.scene.play(9.5, None, present=False)
+        self.assertIsNone(self.scene.status.distraction)
+
+        self.scene.play(1.5, None, present=False)
+        self.assertEqual(self.scene.status.distraction, Reason.ABSENT)
+        self.assertTrue(self.scene.companion_eyes.angry)
+        self.assertAlmostEqual(self.scene.status.learning_time, left)
+
+    def test_returning_resets_the_ladder(self):
+        self.scene.play(45, None, present=False)
+        self.assertEqual(self.scene.status.escalation_level, 3)
+
+        self.scene.play(0.5, DESK)
+        self.assertEqual(self.scene.status.escalation_level, 0)
+        self.assertIsNone(self.scene.status.distraction)
+        self.assertFalse(self.scene.companion_eyes.angry)
 
     def test_finishing_calms_the_companion_eyes(self):
         self.scene.play(12, AWAY)

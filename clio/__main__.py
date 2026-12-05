@@ -16,9 +16,17 @@ from clio.companion import Companion
 from clio.companion_eyes import CompanionEyes
 from clio.console_companion_eyes import ConsoleCompanionEyes
 from clio.display import open_display
+from clio.learning import Reason
 from clio.presence import is_present
 
 REPORT_SECONDS = 1.0
+REASON_NAMES = {
+    Reason.ABSENT: "Abwesenheit",
+    Reason.HEAD_TURNED: "Kopf weggedreht",
+    Reason.PHONE: "Handy",
+    Reason.EYES_CLOSED: "Augen geschlossen",
+    Reason.GAZE_AWAY: "Blick abgewandt",
+}
 
 
 def main() -> None:
@@ -78,7 +86,8 @@ def describe(status, present: bool, yaw: float | None, fps: float) -> str:
     return (
         f"Arbeitsrichtung {'wird gemessen' if direction is None else f'{direction:+.0f} Grad'}, "
         f"Kopfdrehung {face.show(yaw)}, anwesend: {'ja' if present else 'nein'}, "
-        f"Unterbrechung {status.interruption_time:.0f} s, {fps:.1f} Bilder/s"
+        f"Unterbrechung {status.interruption_time:.0f} s, Anlass: {REASON_NAMES.get(status.distraction, 'keiner')}, "
+        f"Lernzeit {status.learning_time:.0f} s, {fps:.1f} Bilder/s"
     )
 
 
