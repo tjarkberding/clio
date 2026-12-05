@@ -165,6 +165,8 @@ class EscalationTest(unittest.TestCase):
             {"unknown_gap": -1},
             {"unknown_gap": math.nan},
             {"working_direction_degrees": math.nan},
+            {"working_direction_duration": 0},
+            {"working_direction_duration": math.nan},
         ):
             with self.subTest(settings), self.assertRaises(ValueError):
                 Settings(**settings)
@@ -233,8 +235,105 @@ class ReasonTest(unittest.TestCase):
 
         self.assertIsNone(self.distraction(facing_back, head_yaw_degrees=-175))
 
-    def test_head_turn_does_not_count_without_a_working_direction(self):
+    def test_head_turn_does_not_count_before_the_working_direction_is_set(self):
         self.assertIsNone(self.distraction(head_yaw_degrees=90))
+
+class WorkingDirectionTest(unittest.TestCase):
+    def feed(self, learning, start, yaws, step=0.25):
+        """Eine Beobachtung je Wert, im Abstand step; liefert den letzten Stand."""
+        for index, yaw in enumerate(yaws):
+            status = learning.observe(Observation(start + index * step, head_yaw_degrees=yaw))
+        return status
+
+    def test_is_the_median_of_the_first_three_seconds(self):
+        learning = Learning(0)
+
+        before = self.feed(learning, 0, [30] * 8 + [90] * 4)  # bis 2,75 s
+        after = learning.observe(Observation(3, head_yaw_degrees=30))
+
+        self.assertIsNone(before.working_direction_degrees)
+        self.assertEqual(after.working_direction_degrees, 30)
+
+    def test_head_turn_counts_relative_to_the_measured_direction(self):
+        learning = Learning(0)
+        self.feed(learning, 0, [30] * 13)
+
+        learning.observe(Observation(5, head_yaw_degrees=30))
+        learning.observe(Observation(6, head_yaw_degrees=0))
+
+        self.assertEqual(learning.status(16).distraction, Reason.HEAD_TURNED)
+        self.assertEqual(learning.status(16).learning_time, 6)
+
+    def test_nothing_counts_as_head_turn_while_measuring(self):
+        learning = Learning(0)
+
+        status = self.feed(learning, 0, [0] * 6 + [90] * 6)
+
+        self.assertEqual(status.interruption_time, 0)
+
+    def test_other_reasons_count_while_measuring(self):
+        learning = Learning(0)
+        learning.observe(phone(0))
+
+        self.assertEqual(learning.status(10).distraction, Reason.PHONE)
+
+    def test_measures_again_if_the_head_was_mostly_unknown(self):
+        learning = Learning(0)
+        self.feed(learning, 0, [50] * 5 + [None] * 7)
+
+        again = self.feed(learning, 3, [20] * 12)
+        self.assertIsNone(again.working_direction_degrees)
+
+        done = learning.observe(Observation(6, head_yaw_degrees=20))
+        self.assertEqual(done.working_direction_degrees, 20)
+
+    def test_a_few_values_are_not_enough(self):
+        learning = Learning(0)
+        self.feed(learning, 0, [20] * 4, step=0.5)
+
+        status = learning.observe(Observation(3, head_yaw_degrees=20))
+
+        self.assertIsNone(status.working_direction_degrees)
+
+    def test_unusable_values_are_ignored(self):
+        learning = Learning(0)
+        self.feed(learning, 0, [math.nan, math.inf, None] + [20] * 9)
+
+        status = learning.observe(Observation(3))
+
+        self.assertEqual(status.working_direction_degrees, 20)
+
+    def test_median_wraps_around_180_degrees(self):
+        learning = Learning(0)
+        self.feed(learning, 0, [178, -178, 180, 179, -179] * 2)
+
+        status = learning.observe(Observation(3))
+
+        self.assertAlmostEqual(abs(status.working_direction_degrees), 180)
+
+    def test_is_kept_for_the_rest_of_the_block(self):
+        learning = Learning(0)
+        self.feed(learning, 0, [0] * 13)
+
+        status = self.feed(learning, 4, [60] * 40)
+
+        self.assertEqual(status.working_direction_degrees, 0)
+        self.assertEqual(learning.finish(20).working_direction_degrees, 0)
+
+    def test_a_given_direction_is_not_measured_again(self):
+        learning = Learning(0, Settings(working_direction_degrees=35))
+
+        status = self.feed(learning, 0, [0] * 13)
+
+        self.assertEqual(status.working_direction_degrees, 35)
+
+    def test_duration_can_be_configured(self):
+        learning = Learning(0, Settings(working_direction_duration=2))
+
+        status = self.feed(learning, 0, [20] * 9)
+
+        self.assertEqual(status.working_direction_degrees, 20)
+
 
 class UnknownGapTest(unittest.TestCase):
     def test_short_gaps_do_not_end_a_running_interruption(self):

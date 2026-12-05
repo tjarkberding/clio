@@ -70,6 +70,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 - Toleranzschwelle 10 s, Leiter bei 10, 20 und 40 s; alle Werte einstellbar.
 - Eine Unterbrechung ist die laufende Zeit mit erkanntem Anlass, auch unter der Toleranzschwelle. Wechselt der Anlass, läuft sie weiter. Sie endet sofort, wenn alle erkannten Anlässe klar verneint sind.
 - Kurze Lücken (Startwert 2 s, einstellbar), damit eine flackernde Erkennung die Leiter nicht ständig zurücksetzt: Wird kein Anlass mehr erkannt, aber mindestens einer ist nur unbekannt, ruht die Unterbrechung und die Eskalationsstufe steigt nicht. Wird innerhalb der Lücke wieder ein Anlass erkannt, zählt die Lücke mit zur Unterbrechung. Sonst endet die Unterbrechung am Beginn der Lücke, und die Lücke zählt als Lernzeit.
+- Arbeitsrichtung: Median der Kopfdrehung aus den ersten 3 s (einstellbar). War die Kopfdrehung dabei in weniger als der Hälfte der Beobachtungen oder weniger als fünfmal bekannt, beginnt die Messung von vorn. Solange gemessen wird, zählt Kopfdrehung nicht, alles andere schon.
 - Ansagen sind vorab mit ElevenLabs erzeugte Audiodateien.
 - Es werden keine Daten über mehrere Tage benötigt.
 

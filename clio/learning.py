@@ -5,10 +5,14 @@ derselben monotonen Zeitachse. Sie bildet bisher genau einen Lernblock ab.
 """
 
 import math
+import statistics
 from dataclasses import dataclass
 from enum import Enum
 
 from .observation import Observation
+
+# Weniger Werte als so viele ergeben keine Arbeitsrichtung.
+MIN_DIRECTION_VALUES = 5
 
 
 class Reason(Enum):
@@ -27,8 +31,9 @@ class Settings:
     escalation: tuple[float, float, float] = (10.0, 20.0, 40.0)  # Sekunden je Stufe
     # So lange darf der Wert hinter dem Anlass unbekannt sein, ohne die Unterbrechung zu beenden.
     unknown_gap: float = 2.0  # Sekunden
-    # None: Arbeitsrichtung noch nicht festgelegt, Kopfdrehung zählt dann nicht.
+    # None: Die Lernlogik misst die Arbeitsrichtung zu Beginn selbst.
     working_direction_degrees: float | None = None
+    working_direction_duration: float = 3.0  # Sekunden je Messung
     # Startwert aus dem Pose-Vorversuch (Issue #17), am Aufbau nachstellen.
     head_turn_threshold_degrees: float = 20.0
 
@@ -46,6 +51,8 @@ class Settings:
             self.working_direction_degrees
         ):
             raise ValueError("Die Arbeitsrichtung muss eine endliche Zahl sein")
+        if not self.working_direction_duration > 0:  # weist auch NaN ab
+            raise ValueError("Die Messung der Arbeitsrichtung braucht eine positive Dauer")
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,8 @@ class Status:
     interruption_time: float
     escalation_level: int  # 0 (keine) bis 3
     finished: bool
+    # None: wird noch gemessen, Kopfdrehung zählt solange nicht.
+    working_direction_degrees: float | None
 
 
 class Learning:
@@ -70,6 +79,11 @@ class Learning:
     Unterbrechung sofort. Ist bei einem offenen nur der Wert unbekannt, ruht
     sie: Wird innerhalb von unknown_gap wieder ein Anlass erkannt, läuft sie
     samt Lücke weiter. Sonst endet sie dort, wo die Lücke begann.
+
+    Ohne vorgegebene Arbeitsrichtung wird sie ab start gemessen: der Median der
+    Kopfdrehung über working_direction_duration. War die Kopfdrehung dabei in
+    weniger als der Hälfte der Beobachtungen oder weniger als
+    MIN_DIRECTION_VALUES Mal bekannt, beginnt die Messung von vorn.
     """
 
     def __init__(self, start: float, settings: Settings = Settings()):
@@ -82,6 +96,9 @@ class Learning:
         self._open: set[Reason] = set()  # erkannt und seither nicht verneint
         self._unknown_since: float | None = None  # Beginn der Lücke
         self._final: Status | None = None
+        self._direction = settings.working_direction_degrees
+        self._measuring_since = start
+        self._measured: list[float | None] = []  # Kopfdrehung je Beobachtung
 
     def observe(self, observation: Observation) -> Status:
         if self._final:
@@ -90,6 +107,8 @@ class Learning:
         self._check_time(now)
         if self._gap_expired(now):
             self._end_interruption(self._unknown_since)
+        if self._direction is None:
+            self._measure_direction(now, observation.head_yaw_degrees)
         verdicts = self._judge(observation)
         detected = [reason for reason, verdict in verdicts.items() if verdict]
         self._open = {r for r in self._open if verdicts[r] is not False} | set(detected)
@@ -127,6 +146,7 @@ class Learning:
             interruption_time=duration,
             escalation_level=sum(duration >= step for step in self._settings.escalation),
             finished=False,
+            working_direction_degrees=self._direction,
         )
 
     def finish(self, now: float) -> Status:
@@ -136,8 +156,27 @@ class Learning:
         self._check_time(now)
         if self._interrupted_since is not None:
             self._end_interruption(self._interruption_end(now))
-        self._final = Status(now - self._start - self._deducted, None, 0.0, 0, finished=True)
+        self._final = Status(
+            now - self._start - self._deducted,
+            None,
+            0.0,
+            0,
+            finished=True,
+            working_direction_degrees=self._direction,
+        )
         return self._final
+
+    def _measure_direction(self, now: float, yaw: float | None) -> None:
+        """Sammelt die Kopfdrehung und legt nach Ablauf der Messung die Richtung fest."""
+        if now - self._measuring_since >= self._settings.working_direction_duration:
+            known = [value for value in self._measured if value is not None]
+            if len(known) >= MIN_DIRECTION_VALUES and 2 * len(known) >= len(self._measured):
+                self._direction = _median_degrees(known)
+                return
+            self._measuring_since = now
+            self._measured = []
+        usable = yaw is not None and math.isfinite(yaw)
+        self._measured.append(float(yaw) if usable else None)
 
     def _interruption_end(self, now: float) -> float:
         """Bis wohin die laufende Unterbrechung belegt ist."""
@@ -183,12 +222,19 @@ class Learning:
         }
 
     def _head_turned(self, yaw: float | None) -> bool | None:
-        direction = self._settings.working_direction_degrees
+        direction = self._direction
         if yaw is None or direction is None or not math.isfinite(yaw):
             return None
         # Kleinste Winkeldifferenz, damit der Sprung bei +/-180 Grad nicht zählt.
         difference = math.remainder(yaw - direction, 360)
         return abs(difference) > self._settings.head_turn_threshold_degrees
+
+
+def _median_degrees(angles: list[float]) -> float:
+    """Median von Winkeln, auch über den Sprung bei +/-180 Grad hinweg."""
+    first = angles[0]
+    offset = statistics.median(math.remainder(a - first, 360) for a in angles)
+    return math.remainder(first + offset, 360)
 
 
 def _known(value) -> bool | None:
