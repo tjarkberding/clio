@@ -16,9 +16,9 @@ class Mood(Enum):
     ANGRY = (255, 40, 0)
 
 class EyePhase(Enum):
-    CHILL = (184, 238, 158)
-    ATTENTIVE = (244, 204, 114)
-    ANGRY = (233, 111, 101)
+    CHILL = (136, 223, 101)
+    ATTENTIVE = (255, 203, 54)
+    ANGRY = (243, 71, 74)
 
 
 _BACKGROUND = bytes((0, 0, 0))
@@ -163,8 +163,7 @@ def _neutral_eye(art: str, radius: int) -> bytes:
 
 def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
     if phase is EyePhase.ANGRY:
-        brow = abs(x) <= 46 and abs(y + 21 - 0.30 * side * x) <= 4
-        return brow or (y >= -5 and _art_is_lit(x, y - 10, art, side))
+        return _angry_eye(x, y, art, side)
     if phase is EyePhase.CHILL:
         if art == "cat":
             return (x / 53) ** 2 + ((y + 10 - (x / 16) ** 2) / 9) ** 2 <= 1
@@ -175,6 +174,19 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
         return _stepped_eye(x, y, 55, 40)
     width, height = (56, 42) if art == "cat" else (51, 37)
     return (x / width) ** 2 + (y / height) ** 2 <= 1
+
+
+def _angry_eye(x: int, y: int, art: str, side: int) -> bool:
+    # Das obere Lid fällt zur Nase hin ab. Der schmale Pupillenschlitz bleibt zentriert.
+    if art == "pixel":
+        outline = _stepped_eye(x, y + 7, 51, 35)
+        lid = -29 + 9 * ((side * x + 51) // 25)
+    else:
+        width, height = (54, 38) if art == "cat" else (49, 34)
+        outline = (x / width) ** 2 + ((y + 8) / height) ** 2 <= 1
+        lid = -17 + 0.4 * side * x
+    pupil = (x / 4) ** 2 + ((y - 6) / 13) ** 2 <= 1
+    return outline and y >= lid and not pupil
 
 
 def _stepped_eye(x: int, y: int, width: int, height: int) -> bool:

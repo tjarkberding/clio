@@ -107,8 +107,21 @@ class CompanionEyesTest(unittest.TestCase):
         eyes.show_phase(EyePhase.ANGRY)
         self.assertNotEqual(*shown[-1])
         for frame in shown[-1]:
-            at = 3 * (74 * SIZE[0] + 80)
+            at = 3 * (74 * SIZE[0] + 100)
             self.assertEqual(frame[at : at + 3], bytes(EyePhase.ANGRY.value))
+
+    def test_angry_lids_angle_towards_the_nose_and_leave_dark_slit_pupils(self):
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames), animated=False)
+        for art in ("cat", "pixel", "calm"):
+            eyes.set_face_art(art)
+            eyes.show_phase(EyePhase.ANGRY)
+            left, right = shown[-1]
+            self.assertGreater(eye_top(left, 110), eye_top(left, 50) + 10)
+            self.assertGreater(eye_top(right, 50), eye_top(right, 110) + 10)
+            for frame in (left, right):
+                self.assertFalse(is_lit(frame, 80, 70))
+                self.assertTrue(is_lit(frame, 88, 70))
 
     def test_blanking_and_final_chill_frame_take_effect_immediately(self):
         shown = []

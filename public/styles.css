@@ -110,9 +110,9 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 .face[data-art="pixel"] i::after { width: 5px; height: 8px; border-radius: 0; }
 .face[data-art="calm"] i::before { width: 18px; height: 9px; rotate: 0deg; border: 2px solid var(--eye); border-color: var(--eye) transparent transparent; border-radius: 50%; background: transparent; }
 .face[data-art="calm"] i::after { display: none; }
-.face[data-eye-phase="chill"] { --eye: #b8ee9e; }
-.face[data-eye-phase="attentive"] { --eye: #f4cc72; }
-.face[data-eye-phase="angry"] { --eye: #e96f65; }
+.face[data-eye-phase="chill"] { --eye: #88df65; }
+.face[data-eye-phase="attentive"] { --eye: #ffcb36; }
+.face[data-eye-phase="angry"] { --eye: #f3474a; }
 .face[data-eye-phase="chill"][data-art="cat"] i::before,
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 67%; height: 28%; margin: 0; border: 0; border-radius: 60% 60% 48% 48%; clip-path: none; background: var(--eye); }
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 59%; }
@@ -122,6 +122,29 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 .face[data-eye-phase="attentive"][data-art="calm"] i::before { width: 66%; height: 66%; }
 .face[data-eye-phase="attentive"] i::after,
 .face[data-eye-phase="attentive"] i + i::after { display: block; position: absolute; inset: 24% 29%; width: auto; height: auto; margin: 0; border-radius: 0; rotate: 0deg; background: #000; mask: url("/kit-nova-iris.svg") center / contain no-repeat; }
+.face[data-eye-phase="angry"] i {
+  --lid: polygon(0 2%, 100% 48%, 100% 100%, 0 100%);
+}
+.face[data-eye-phase="angry"] i + i {
+  --lid: polygon(0 48%, 100% 2%, 100% 100%, 0 100%);
+}
+.face[data-eye-phase="angry"] i::before {
+  width: 68%; height: 56%; margin: 0; border: 0; border-radius: 48%;
+  clip-path: var(--lid); background: var(--eye); rotate: 0deg;
+}
+.face[data-eye-phase="angry"][data-art="calm"] i::before { width: 61%; height: 50%; }
+.face[data-eye-phase="angry"][data-art="pixel"] i {
+  --lid: polygon(0 8%, 25% 8%, 25% 22%, 50% 22%, 50% 36%, 75% 36%, 75% 50%, 100% 50%, 100% 79%, 78% 79%, 78% 100%, 22% 100%, 22% 83%, 0 83%);
+}
+.face[data-eye-phase="angry"][data-art="pixel"] i + i {
+  --lid: polygon(0 50%, 25% 50%, 25% 36%, 50% 36%, 50% 22%, 75% 22%, 75% 8%, 100% 8%, 100% 83%, 78% 83%, 78% 100%, 22% 100%, 22% 79%, 0 79%);
+}
+.face[data-eye-phase="angry"][data-art="pixel"] i::before { border-radius: 0; }
+.face[data-eye-phase="angry"] i::after,
+.face[data-eye-phase="angry"] i + i::after {
+  display: block; position: absolute; top: 44%; left: 47.5%; width: 5%; height: 20%;
+  margin: 0; border-radius: 50%; background: #000; rotate: 0deg;
+}
 @media (prefers-reduced-motion: no-preference) {
   .face[data-face][data-active="on"] i::before,
   .face[data-face][data-active="on"] i::after {
@@ -164,9 +187,9 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 /* Pane positions are registered to the glass corners in the full Revision B render. */
 .preview-face i { position: absolute; left: 22.36%; top: 43.36%; width: 15%; height: 19.82%; border-radius: 6%; background: linear-gradient(155deg, #3e4452, #50596b); transform: skewY(11.5deg); transform-origin: top left; }
 .preview-face i + i { left: 49.44%; top: 51.17%; width: 15.07%; height: 20.02%; transform: skewY(11.2deg); }
-.preview-face[data-art="pixel"]:not([data-eye-phase="attentive"]) i::before { width: 50%; height: 37%; }
-.preview-face[data-art="pixel"]:not([data-eye-phase="attentive"]) i::after { width: 10%; height: 24%; }
-.preview-face[data-art="calm"]:not([data-eye-phase="attentive"]) i::before { width: 46%; height: 28%; }
+.preview-face[data-art="pixel"][data-eye-phase="chill"] i::before { width: 50%; height: 37%; }
+.preview-face[data-art="pixel"][data-eye-phase="chill"] i::after { width: 10%; height: 24%; }
+.preview-face[data-art="calm"][data-eye-phase="chill"] i::before { width: 46%; height: 28%; }
 .preview-face[data-active="off"] i { background: linear-gradient(155deg, #2d313c, #3b4250); }
 .preview-card .button { margin-top: 14px; }
 .paper-ball { opacity: 0; position: absolute; left: 56%; top: 62%; width: 20px; height: 19px; background: #fffdf8; box-shadow: inset -3px -4px 6px #b49b87; clip-path: polygon(20% 0, 66% 4%, 98% 24%, 100% 64%, 73% 99%, 34% 94%, 3% 70%, 0 36%); pointer-events: none; }
