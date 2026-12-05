@@ -304,6 +304,28 @@ class UnknownGapTest(unittest.TestCase):
                     status = learning.observe(Observation(5, **values))
                     self.assertEqual(status.interruption_time, interruption_time)
 
+    def test_every_detected_reason_must_be_ruled_out_before_the_reset(self):
+        facing_zero = Settings(working_direction_degrees=0)
+        learning = Learning(0, facing_zero)
+        learning.observe(Observation(0, head_yaw_degrees=45, phone_visible=True))
+
+        paused = learning.observe(Observation(16, head_yaw_degrees=0))  # Handy unbekannt
+        self.assertEqual(paused.escalation_level, 1)
+        self.assertEqual(paused.distraction, Reason.PHONE)
+
+        resumed = learning.observe(phone(17))
+        self.assertEqual(resumed.interruption_time, 17)
+        self.assertEqual(resumed.learning_time, 0)
+
+    def test_an_earlier_reason_stays_open_while_another_one_takes_over(self):
+        learning = Learning(0)
+        learning.observe(phone(0))
+        learning.observe(Observation(5, present=False))  # Handy unbekannt
+
+        status = learning.observe(Observation(6, present=True))
+
+        self.assertEqual(status.interruption_time, 6)
+
     def test_finish_does_not_count_a_trailing_gap(self):
         learning = Learning(0)
         learning.observe(phone(0))

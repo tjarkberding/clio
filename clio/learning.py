@@ -12,7 +12,7 @@ from .observation import Observation
 
 
 class Reason(Enum):
-    """Anlass; treffen mehrere zu, gilt der zuerst genannte."""
+    """Anlass; treffen mehrere zu, wird der zuerst genannte gemeldet."""
 
     ABSENT = "absent"  # Abwesenheit
     HEAD_TURNED = "head_turned"
@@ -65,10 +65,11 @@ class Learning:
     folgende Beobachtungen mit Anlass bilden eine Unterbrechung, auch wenn der
     Anlass wechselt.
 
-    Ist danach der Wert hinter dem Anlass unbekannt, ruht die Unterbrechung:
-    Kehrt der Anlass innerhalb von unknown_gap zurück, läuft sie samt Lücke
-    weiter. Sonst endet sie dort, wo die Lücke begann. Eine Beobachtung, die
-    den Anlass klar verneint, beendet sie sofort.
+    Ein erkannter Anlass bleibt offen, bis eine Beobachtung ihn klar verneint.
+    Wird keiner mehr erkannt und sind alle offenen verneint, endet die
+    Unterbrechung sofort. Ist bei einem offenen nur der Wert unbekannt, ruht
+    sie: Wird innerhalb von unknown_gap wieder ein Anlass erkannt, läuft sie
+    samt Lücke weiter. Sonst endet sie dort, wo die Lücke begann.
     """
 
     def __init__(self, start: float, settings: Settings = Settings()):
@@ -77,7 +78,8 @@ class Learning:
         self._last_time = start
         self._deducted = 0.0  # aus abgeschlossenen Unterbrechungen
         self._interrupted_since: float | None = None
-        self._reason: Reason | None = None
+        self._reason: Reason | None = None  # der gemeldete Anlass
+        self._open: set[Reason] = set()  # erkannt und seither nicht verneint
         self._unknown_since: float | None = None  # Beginn der Lücke
         self._final: Status | None = None
 
@@ -88,17 +90,21 @@ class Learning:
         self._check_time(now)
         if self._gap_expired(now):
             self._end_interruption(self._unknown_since)
-        reason = self._classify(observation)
-        if reason is not None:
+        verdicts = self._judge(observation)
+        detected = [reason for reason, verdict in verdicts.items() if verdict]
+        self._open = {r for r in self._open if verdicts[r] is not False} | set(detected)
+        if detected:
             if self._interrupted_since is None:
                 self._interrupted_since = now
-            self._reason = reason
+            self._reason = detected[0]
             self._unknown_since = None
         elif self._interrupted_since is not None:
-            if self._rules_out(observation, self._reason):
+            if not self._open:
                 self._end_interruption(self._interruption_end(now))
-            elif self._unknown_since is None:
-                self._unknown_since = now
+            else:
+                self._reason = next(r for r in Reason if r in self._open)
+                if self._unknown_since is None:
+                    self._unknown_since = now
         self._last_time = now
         return self.status(now)
 
@@ -147,44 +153,44 @@ class Learning:
         self._deducted += self._deduction(end - self._interrupted_since)
         self._interrupted_since = None
         self._reason = None
+        self._open.clear()
         self._unknown_since = None
 
     def _check_time(self, now: float) -> None:
         if not now >= self._last_time:  # weist auch NaN ab
             raise ValueError("Zeitstempel dürfen nicht zurückgehen")
 
-    def _classify(self, observation: Observation) -> Reason | None:
-        """Anlass einer Beobachtung; unbekannte Werte sind nie einer."""
-        if observation.present is not None and not observation.present:
-            return Reason.ABSENT
-        if self._head_turned(observation.head_yaw_degrees):
-            return Reason.HEAD_TURNED
-        if observation.phone_visible:
-            return Reason.PHONE
-        if observation.eyes_closed and observation.head_upright:
-            return Reason.EYES_CLOSED
-        if observation.gaze_away:
-            return Reason.GAZE_AWAY
-        return None
+    def _judge(self, observation: Observation) -> dict[Reason, bool | None]:
+        """Je Anlass: erkannt (True), verneint (False) oder unbekannt (None).
 
-    def _rules_out(self, observation: Observation, reason: Reason) -> bool:
-        """Ob die Beobachtung den Anlass klar verneint, statt ihn nur nicht zu kennen."""
-        if reason is Reason.ABSENT:
-            return observation.present is not None
-        if reason is Reason.HEAD_TURNED:
-            yaw = observation.head_yaw_degrees
-            return yaw is not None and math.isfinite(yaw)
-        if reason is Reason.PHONE:
-            return observation.phone_visible is not None
-        if reason is Reason.EYES_CLOSED:
-            closed, upright = observation.eyes_closed, observation.head_upright
-            return (closed is not None and not closed) or (upright is not None and not upright)
-        return observation.gaze_away is not None
+        Die Einträge stehen in der Reihenfolge von Reason.
+        """
+        present = _known(observation.present)
+        closed = _known(observation.eyes_closed)
+        upright = _known(observation.head_upright)
+        if closed is False or upright is False:
+            eyes = False
+        elif closed is None or upright is None:
+            eyes = None
+        else:
+            eyes = True
+        return {
+            Reason.ABSENT: None if present is None else not present,
+            Reason.HEAD_TURNED: self._head_turned(observation.head_yaw_degrees),
+            Reason.PHONE: _known(observation.phone_visible),
+            Reason.EYES_CLOSED: eyes,
+            Reason.GAZE_AWAY: _known(observation.gaze_away),
+        }
 
-    def _head_turned(self, yaw: float | None) -> bool:
+    def _head_turned(self, yaw: float | None) -> bool | None:
         direction = self._settings.working_direction_degrees
         if yaw is None or direction is None or not math.isfinite(yaw):
-            return False
+            return None
         # Kleinste Winkeldifferenz, damit der Sprung bei +/-180 Grad nicht zählt.
         difference = math.remainder(yaw - direction, 360)
         return abs(difference) > self._settings.head_turn_threshold_degrees
+
+
+def _known(value) -> bool | None:
+    """Macht aus bool-artigen Werten (z. B. von NumPy) echte bool; None bleibt."""
+    return None if value is None else bool(value)
