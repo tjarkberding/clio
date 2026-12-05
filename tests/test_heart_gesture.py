@@ -79,6 +79,22 @@ class HeartGestureTest(unittest.TestCase):
 
         self.assertEqual(len(self.scene.joy_started), 1)
 
+    def test_a_slow_frame_rate_does_not_lose_the_heart_between_searches(self):
+        gesture = HeartGesture()
+        for frame in range(13):  # 4 Bilder/s, Suche auf jedem 3. Bild
+            now = frame / 4
+            self.assertTrue(gesture.see(now, True if frame % 3 == 0 else None), now)
+            joyful = gesture.react(now, blocked=False)
+
+        self.assertTrue(joyful)
+
+    def test_an_old_unfinished_heart_does_not_count_after_a_break_in_watching(self):
+        self.scene.play(0.5, True)
+        self.scene.now += 300  # nicht beobachtet, z. B. Timer aus
+        self.scene.play(0.1, True)
+
+        self.assertEqual(self.scene.joy_started, [])
+
     def test_shown_while_the_heart_is_seen(self):
         self.scene.play(0.2, True)
         self.assertTrue(self.scene.shown)

@@ -78,17 +78,17 @@ def report_hands(camera, landmarker, seconds: float | None) -> None:
         # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
         timestamp_ms = max(timestamp_ms + 1, int((time.monotonic() - start) * 1000))
         before = time.monotonic()
-        hands = pixel_hands(landmarker.detect_for_video(image, timestamp_ms), image)
+        found_hands = pixel_hands(landmarker.detect_for_video(image, timestamp_ms), image)
         now = time.monotonic()
         detection_time += now - before
         frames += 1
-        frames_with_heart += is_heart(hands)
+        frames_with_heart += is_heart(found_hands)
         if now - last_report >= REPORT_SECONDS:
-            measures = heart_measures(hands) or {}
+            measures = heart_measures(found_hands) or {}
             print(
                 f"Herz in {frames_with_heart}/{frames} Bildern, "
                 f"{frames / (now - last_report):.1f} Bilder/s, "
-                f"Erkennung {1000 * detection_time / frames:.0f} ms je Bild, Hände {len(hands)}  "
+                f"Erkennung {1000 * detection_time / frames:.0f} ms je Bild, Hände {len(found_hands)}  "
                 + "  ".join(f"{name} {value:.2f}" for name, value in measures.items()),
                 flush=True,
             )
