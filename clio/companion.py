@@ -8,6 +8,7 @@ from .head_yaw import YawSmoother
 from .learning import Distraction, Settings
 from .learning_unit import Command, LearningUnit, UnitStatus
 from .observation import Observation
+from .phone_smoother import PhoneSmoother
 
 
 class Companion:
@@ -28,6 +29,7 @@ class Companion:
         self._unit = LearningUnit(settings)
         self._smoother = YawSmoother()
         self._eyes = EyeSmoother(min_closed_score, max_lowered_degrees)
+        self._phone_smoother = PhoneSmoother()
 
     def command(self, command: Command, now: float) -> UnitStatus:
         """Nimmt einen Befehl von Button oder Dashboard."""
@@ -46,8 +48,12 @@ class Companion:
         head_yaw_degrees: float | None,
         eye_closure: float | None = None,
         head_lowered_degrees: float | None = None,
+        phone_visible: bool | None = None,
     ) -> UnitStatus:
-        """Nimmt, was die Erkennung in einem Bild gesehen hat; alle Werte ungeglättet."""
+        """Nimmt, was die Erkennung in einem Bild gesehen hat; alle Werte ungeglättet.
+
+        phone_visible ist das Ergebnis der Handysuche; None, wenn nicht gesucht wurde.
+        """
         eyes_closed, head_upright = self._eyes.add(now, eye_closure, head_lowered_degrees)
         smoothed = self._smoother.add(now, head_yaw_degrees)
         lost = head_yaw_degrees is None
@@ -56,6 +62,7 @@ class Companion:
                 now,
                 present=present,
                 head_yaw_degrees=smoothed,
+                phone_visible=self._phone_smoother.add(now, phone_visible),
                 head_yaws_before_loss_degrees=self._smoother.last_seen() if lost else None,
                 eyes_closed=eyes_closed,
                 head_upright=head_upright,
