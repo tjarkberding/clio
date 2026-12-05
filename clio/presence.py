@@ -9,6 +9,14 @@ UPPER_BODY = (0, 11, 12)
 MIN_VISIBILITY = 0.5
 
 
+WRISTS = (15, 16)
+
+
+def wrists_visible(poses) -> bool:
+    """Ob bei einer Pose beide Handgelenke sichtbar sind; nur dann lohnt die Suche nach Gesten."""
+    return any(all(pose[index].visibility >= MIN_VISIBILITY for index in WRISTS) for pose in poses)
+
+
 def is_present(poses) -> bool:
     """poses ist die Liste der erkannten Posen (pose_landmarks), je Pose 33 Punkte.
 

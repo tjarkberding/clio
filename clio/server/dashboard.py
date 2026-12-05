@@ -277,7 +277,7 @@ class Dashboard:
             live = current or (self._timer.phase == "idle" and learning is None
                                and eye_phase is not None)
             shown = eye_phase
-            if self._timer.phase in ("break", "longBreak") and eye_phase not in ("booting", "complete"):
+            if self._timer.phase in ("break", "longBreak") and eye_phase not in ("booting", "complete", "heart"):
                 shown = "chill"
             self._detection = _Detection(present, reason if live else None,
                                          interruption if live else 0, level if live else 0, shown)

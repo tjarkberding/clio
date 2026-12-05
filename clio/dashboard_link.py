@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 from .companion import Companion
 from .companion_eyes import FACE_ART, EyePhase
 from .eyes import MAX_LOWERED_DEGREES, MIN_CLOSED_SCORE
+from .heart_gesture import HeartGesture
 from .learning import Settings, head_turned
 from .learning_unit import Command, Phase, UnitStatus
 
@@ -54,6 +55,8 @@ class Block:
 class DashboardLink:
     """Der Dashboard-Timer gibt die Blöcke vor. Companion berechnet ihre Lernzeit.
 
+    Die Herz-Geste gilt in den Blöcken und in den Pausen des Timers.
+
     Ohne Fokusblock zeigen die Companion-Augen den Start, das Blockende oder den Ruhezustand.
 
     companion_eyes bietet set_face_art, show_phase und report_level. report_end
@@ -67,6 +70,8 @@ class DashboardLink:
         self._state_url = base_url.rstrip("/") + "/api/state"
         self._eyes = companion_eyes
         self._settings = settings
+        # Eine für alle Blöcke, damit der Abstand zwischen zwei Herzen über sie hinweg gilt.
+        self._heart = HeartGesture()
         self._closed_score = closed_score
         self._max_lowered = max_lowered
         self._report_end = report_end
@@ -97,6 +102,7 @@ class DashboardLink:
         lowered: float | None,
         position: tuple[float, float] | None = None,
         phone_visible: bool | None = None,
+        heart_found: bool | None = None,
     ) -> UnitStatus | None:
         if self._ready_at is None:
             self._ready_at = now
@@ -119,7 +125,8 @@ class DashboardLink:
             elif phone_visible is False:
                 block.phone_since = None
                 block.phone_angry = False
-            status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible)
+            status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible,
+                                           heart_found)
             block.status = status
             if self._eyes_are_angry(now):
                 block.satisfied_until = 0.0
@@ -128,6 +135,9 @@ class DashboardLink:
             block.observed_at = now
             if block.status.working_direction_degrees is not None:
                 self._direction = block.status.working_direction_degrees
+        elif self._timer_phase in ("break", "longBreak"):
+            self._heart.see(now, heart_found)
+            self._heart.react(now, blocked=False)
         self._looking_away = self._someone_there and head_turned(
             yaw, self._direction, self._settings.head_turn_threshold_degrees,
         ) is True
@@ -163,7 +173,7 @@ class DashboardLink:
         settings = replace(self._settings, block_duration=max(1, deadline - now))
         if self._direction is not None:
             settings = replace(settings, working_direction_degrees=self._direction)
-        companion = Companion(None, settings, self._closed_score, self._max_lowered)
+        companion = Companion(None, settings, self._closed_score, self._max_lowered, self._heart)
         companion.command(Command.START, now)
         return companion
 
@@ -180,6 +190,8 @@ class DashboardLink:
         return self._block.phone_angry or self._escalation_level() > 0
 
     def _eye_phase(self, now: float) -> EyePhase:
+        if self._heart.joyful(now):
+            return EyePhase.HEART
         block = self._block
         if not block or now >= block.deadline or (block.status and block.status.phase is not Phase.LEARNING_BLOCK):
             if now < self._complete_until:
