@@ -26,27 +26,23 @@ def number(key: str, fallback: str, low: int, high: int, message: str) -> int:
     return int(text)
 
 
-def start_push_to_talk(dashboard: Dashboard):
-    """None, wenn Push-to-Talk nicht gewünscht oder nicht möglich ist."""
-    if not enabled("CLIO_PUSH_TO_TALK"):
+def start_voice_questions(dashboard: Dashboard):
+    """None, wenn gesprochene Fragen nicht gewünscht oder nicht möglich sind."""
+    if not enabled("CLIO_WAKE_WORD"):
         return None
-    try:
-        if not enabled("CLIO_LOCAL_AUDIO"):
-            raise ValueError("Enable CLIO_LOCAL_AUDIO for push-to-talk playback.")
-        from .push_to_talk import PushToTalk, PushToTalkConfig
-
-        config = PushToTalkConfig(
-            environment("CLIO_GPIO_CHIP", "/dev/gpiochip0"),
-            number("CLIO_PTT_GPIO", "17", 0, 27, "CLIO_PTT_GPIO must be a BCM GPIO number from 0 to 27."),
-            environment("CLIO_ALSA_MIC", "default"),
-            environment("CLIO_ELEVENLABS_KEY_FILE", "/run/secrets/elevenlabs_api_key"),
-            environment("CLIO_ELEVENLABS_VOICE_ID", "rBkiq5ZQ43ogwd6i4uIQ"),
-        )
-        return PushToTalk(dashboard, config)
-    except (ImportError, ValueError) as error:
+    if not enabled("CLIO_LOCAL_AUDIO"):
         dashboard.set_voice_question_status("unavailable")
-        print(f"Clio push-to-talk is unavailable: {error}", file=sys.stderr, flush=True)
+        print("Clio voice questions are unavailable: Enable CLIO_LOCAL_AUDIO for playback.",
+              file=sys.stderr, flush=True)
         return None
+    from .voice_questions import VoiceConfig, VoiceQuestions
+
+    return VoiceQuestions(dashboard, VoiceConfig(
+        environment("CLIO_VOSK_MODEL", "models/vosk-model-small-en-us-0.15"),
+        environment("CLIO_ALSA_MIC", "default"),
+        environment("CLIO_ELEVENLABS_KEY_FILE", "/run/secrets/elevenlabs_api_key"),
+        environment("CLIO_ELEVENLABS_VOICE_ID", "rBkiq5ZQ43ogwd6i4uIQ"),
+    ))
 
 
 def main() -> None:
@@ -62,12 +58,15 @@ def main() -> None:
         device = None
         if enabled("CLIO_LOCAL_AUDIO") and sys.platform == "linux":
             device = environment("CLIO_ALSA_DEVICE", "default")
+        switch_seconds = 0.0
+        if enabled("CLIO_WAKE_WORD"):
+            switch_seconds = float(environment("CLIO_SPEAKER_SWITCH_SECONDS", "2.5"))
         dashboard = Dashboard(environment("CLIO_DATA_DIR", "data"), enabled("CLIO_DEMO"),
-                              public / "audio", device, tracking == "companion")
+                              public / "audio", device, tracking == "companion", switch_seconds)
         server = create_server(dashboard, public, host, port)
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         sys.exit(str(error))
-    push_to_talk = start_push_to_talk(dashboard)
+    voice_questions = start_voice_questions(dashboard)
     print(f"Clio dashboard listening on {host}:{port}", flush=True)
     try:
         server.serve_forever()
@@ -75,8 +74,8 @@ def main() -> None:
         pass
     finally:
         server.server_close()
-        if push_to_talk:
-            push_to_talk.close()
+        if voice_questions:
+            voice_questions.close()
         dashboard.close()
 
 

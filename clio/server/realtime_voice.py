@@ -53,7 +53,7 @@ def _post(url: str, body: bytes, headers: dict, timeout: float) -> bytes:
 
 
 def _connect(url: str, subprotocols: list, timeout: float):
-    from websockets.sync.client import connect  # nur für Push-to-Talk installiert
+    from websockets.sync.client import connect  # nur für gesprochene Fragen installiert
 
     try:
         return connect(url, subprotocols=subprotocols, open_timeout=timeout,

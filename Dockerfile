@@ -1,6 +1,6 @@
 FROM python:3.13-slim-trixie
 
-ARG CLIO_BUILD_PUSH_TO_TALK=OFF
+ARG CLIO_BUILD_VOICE=OFF
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -12,7 +12,7 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY requirements-voice.txt ./
-RUN if [ "$CLIO_BUILD_PUSH_TO_TALK" = ON ]; then \
+RUN if [ "$CLIO_BUILD_VOICE" = ON ]; then \
         pip install --no-cache-dir -r requirements-voice.txt; \
     fi
 

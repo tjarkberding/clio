@@ -13,6 +13,10 @@ DATA="${CLIO_DATA_DIR:-$HOME/.local/share/clio-dashboard/data}"
 PYTHON="$ROOT/.venv/bin/python"
 [ -x "$PYTHON" ] || PYTHON="$HOME/clio/.venv/bin/python"
 UNITS=(clio-companion clio-dashboard)
+KEY="${CLIO_ELEVENLABS_KEY_FILE:-$HOME/.config/clio/elevenlabs-key}"
+MODEL="${CLIO_VOSK_MODEL:-$ROOT/models/vosk-model-small-en-us-0.15}"
+# Mit hinterlegtem API-Key hört Clio auf „Hey Clio“; CLIO_WAKE_WORD=0 schaltet das ab.
+WAKE_WORD="${CLIO_WAKE_WORD:-$([ -s "$KEY" ] && echo 1 || echo 0)}"
 
 stop() {
     for unit in "${UNITS[@]}"; do
@@ -29,7 +33,8 @@ run() {  # Name, dann der Befehl
         -E CLIO_HOST=127.0.0.1 -E CLIO_PORT="$PORT" -E CLIO_TRACKING=companion \
         -E CLIO_PUBLIC_DIR="$ROOT/public" \
         -E CLIO_DATA_DIR="$DATA" -E CLIO_LOCAL_AUDIO="${CLIO_LOCAL_AUDIO:-1}" \
-        -E CLIO_ALSA_DEVICE="${CLIO_ALSA_DEVICE:-default}" "$@"
+        -E CLIO_ALSA_DEVICE="${CLIO_ALSA_DEVICE:-default}" -E CLIO_ALSA_MIC="${CLIO_ALSA_MIC:-default}" \
+        -E CLIO_WAKE_WORD="$WAKE_WORD" -E CLIO_ELEVENLABS_KEY_FILE="$KEY" -E CLIO_VOSK_MODEL="$MODEL" "$@"
 }
 
 case "${1:-}" in
@@ -43,6 +48,7 @@ case "${1:-}" in
         sleep 3
         systemctl --user is-active "${UNITS[@]}" || { echo "Fehler, siehe: $0 logs"; exit 1; }
         echo "Clio läuft aus $ROOT, Dashboard auf Port $PORT."
+        [ "$WAKE_WORD" = 1 ] && echo "Clio hört auf „Hey Clio“." || echo "Ohne Weckwort."
         ;;
     stop)
         stop

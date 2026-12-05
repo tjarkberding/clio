@@ -1,4 +1,4 @@
-"""Fragen per Knopfdruck: aufnehmen, an ElevenLabs schicken, Antwort abspielen."""
+"""Gesprochene Fragen: auf „Hey Clio“ warten, an ElevenLabs schicken, Antwort abspielen."""
 
 import json
 import re
@@ -7,16 +7,19 @@ import threading
 import time
 from dataclasses import dataclass
 
-from .push_to_talk_input import GpioButton, PushToTalkInput, Recorder
+from .listening import (SAMPLE_RATE, WAKE_GRAMMAR, Recorder, record_question,
+                        wait_for_wake_word)
 from .realtime_voice import request_voice_answer
 
 FOLLOW_UP_SECONDS = 120
 
 
+RETRY_SECONDS = 5
+
+
 @dataclass(frozen=True)
-class PushToTalkConfig:
-    gpio_chip: str
-    gpio_pin: int
+class VoiceConfig:
+    model: str  # Ordner des Vosk-Modells
     microphone: str
     api_key_file: str
     voice: str
@@ -61,7 +64,7 @@ def answer_instructions(dashboard, previous: PreviousTurn | None) -> str:
         "For questions about Clio's timer or productivity, use the latest device snapshot below. "
         "Convert seconds to minutes and seconds when helpful. Idle means no timer is running. "
         "You have read-only access to the snapshot and cannot change the timer or settings. "
-        "Snapshot at button release: " + json.dumps(context)
+        "Snapshot when the question ended: " + json.dumps(context)
     )
     if previous and time.monotonic() - previous.ended < FOLLOW_UP_SECONDS:
         history = {"question": previous.question, "answer": previous.answer}
@@ -70,16 +73,13 @@ def answer_instructions(dashboard, previous: PreviousTurn | None) -> str:
     return instructions
 
 
-def answer_one_question(dashboard, input, ask, previous, allowed) -> PreviousTurn | None:
-    """Ein angenommener Druck; ask(question, instructions) holt die Antwort.
+def answer_question(dashboard, question: bytes, ask, previous, allowed) -> PreviousTurn | None:
+    """Beantwortet eine begonnene Frage; ask(question, instructions) holt die Antwort.
 
     Liefert den Wortwechsel, an den eine Nachfrage anknüpfen kann.
     """
-    if not dashboard.begin_voice_question():
-        return previous
     failed = False
     try:
-        question = input.record(allowed)
         if question and allowed():
             dashboard.set_voice_question_status("thinking")
             answer = ask(question, answer_instructions(dashboard, previous))
@@ -95,10 +95,14 @@ def answer_one_question(dashboard, input, ask, previous, allowed) -> PreviousTur
     return previous
 
 
-class PushToTalk:
-    """Läuft in einem eigenen Thread bis close()."""
+class VoiceQuestions:
+    """Hört in einem eigenen Thread zu, bis close().
 
-    def __init__(self, dashboard, config: PushToTalkConfig):
+    Das Mikrofon ist zu, solange der Lautsprecher spielt: Ein Bluetooth-Lautsprecher
+    schaltet dann vom Telefon- in den normalen Wiedergabemodus.
+    """
+
+    def __init__(self, dashboard, config: VoiceConfig):
         self._dashboard = dashboard
         self._stopping = threading.Event()
         self._thread = threading.Thread(target=self._run, args=(config,), daemon=True)
@@ -112,33 +116,75 @@ class PushToTalk:
     def _running(self) -> bool:
         return not self._stopping.is_set()
 
+    def _listening(self) -> bool:
+        return self._running() and self._dashboard.may_listen()
+
     def _allowed(self) -> bool:
         return self._running() and self._dashboard.voice_question_allowed()
 
-    def _run(self, config: PushToTalkConfig) -> None:
-        button = None
+    def _run(self, config: VoiceConfig) -> None:
         try:
             self._dashboard.set_voice_question_status("starting")
             key = read_api_key(config.api_key_file)
+            import vosk
             import websockets  # noqa: F401  fehlt es, gleich "unavailable" melden
 
-            button = GpioButton(config.gpio_chip, config.gpio_pin)
-            input = PushToTalkInput(button, lambda: Recorder(config.microphone))
-            self._dashboard.set_voice_question_status("ready")
-
-            def ask(question, instructions):
-                return request_voice_answer(key, config.voice, question, instructions,
-                                            self._allowed)
-
-            previous = None
-            while input.wait_for_press(self._running):
-                if self._running():
-                    previous = answer_one_question(self._dashboard, input, ask, previous,
-                                                   self._allowed)
+            vosk.SetLogLevel(-1)
+            model = vosk.Model(config.model)
         except Exception as error:
-            if self._running():
-                self._dashboard.set_voice_question_status("unavailable")
-                print(f"Clio push-to-talk is unavailable: {error}", file=sys.stderr, flush=True)
+            self._unavailable(error)
+            return
+
+        def wake_recognizer():
+            recognizer = vosk.KaldiRecognizer(model, SAMPLE_RATE, json.dumps(WAKE_GRAMMAR))
+            recognizer.SetWords(True)
+            return recognizer
+
+        def ask(question, instructions):
+            return request_voice_answer(key, config.voice, question, instructions, self._allowed)
+
+        previous = None
+        failing = False
+        self._dashboard.set_voice_question_status("ready")
+        while self._running():
+            if not self._dashboard.may_listen():
+                self._stopping.wait(0.1)
+                continue
+            try:
+                question = self._hear(config.microphone, wake_recognizer,
+                                      lambda: vosk.KaldiRecognizer(model, SAMPLE_RATE))
+            except Exception as error:
+                # Etwa ein ausgeschalteter Lautsprecher: später erneut versuchen.
+                if not failing:
+                    self._unavailable(error)
+                failing = True
+                self._stopping.wait(RETRY_SECONDS)
+                continue
+            if failing:
+                failing = False
+                self._dashboard.set_voice_question_status("ready")
+            if question is not None:
+                previous = answer_question(self._dashboard, question, ask, previous,
+                                           self._allowed)
+
+    def _hear(self, microphone, wake_recognizer, speech_recognizer) -> bytes | None:
+        """Eine Aufnahme lang. None: kein Weckwort; sonst die Frage, auch eine leere."""
+        recorder = Recorder(microphone)
+        self._dashboard.set_microphone_open(True)
+        try:
+            tail = wait_for_wake_word(recorder.read, wake_recognizer(), self._listening)
+            if tail is None or not self._dashboard.begin_voice_question():
+                return None
+            try:
+                return record_question(recorder.read, speech_recognizer(), self._allowed, tail)
+            except Exception:
+                self._dashboard.end_voice_question(True)
+                raise
         finally:
-            if button:
-                button.close()
+            recorder.close()
+            self._dashboard.set_microphone_open(False)
+
+    def _unavailable(self, error) -> None:
+        if self._running():
+            self._dashboard.set_voice_question_status("unavailable")
+            print(f"Clio voice questions are unavailable: {error}", file=sys.stderr, flush=True)

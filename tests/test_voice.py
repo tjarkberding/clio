@@ -1,4 +1,4 @@
-"""Sprachausgabe und Push-to-Talk mit simuliertem Button, Mikrofon, Netz und aplay."""
+"""Sprachausgabe und gesprochene Fragen mit simuliertem Mikrofon, Erkenner, Netz und aplay."""
 
 import base64
 import json
@@ -8,69 +8,80 @@ import wave
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from clio.server.push_to_talk import answer_one_question, read_api_key
-from clio.server.push_to_talk_input import PushToTalkInput
+from clio.server.listening import record_question, wait_for_wake_word
 from clio.server.realtime_voice import VoiceAnswer, request_voice_answer
 from clio.server.voice_playback import VoicePlayback
+from clio.server.voice_questions import answer_question, read_api_key
 
 SECOND = 48000  # Bytes je Sekunde Ton
 
 
-class Hardware:
-    """Button und Mikrofon mit simulierter Zeit; gedrückt in den Abschnitten pressed_during."""
-
-    def __init__(self, *pressed_during):
-        self.now = 0.0
-        self.pressed_during = pressed_during
-        self.recorder_closed_at = None
-
-    def pressed(self):
-        return any(start <= self.now < end for start, end in self.pressed_during)
-
-    def edges(self, timeout=0.0):
-        before = self.pressed()
-        self.now += timeout
-        changed = before != self.pressed()
-        return changed, changed and before
-
-    def read(self, timeout):
-        self.now += timeout
-        return b"\1" * round(SECOND * timeout)
-
-    def close(self):
-        self.recorder_closed_at = self.now
-
-    def input(self):
-        return PushToTalkInput(self, lambda: self, clock=lambda: self.now)
+def result(*words, text=None):
+    return json.dumps({"text": text if text is not None else " ".join(w[0] for w in words),
+                       "result": [{"word": w, "end": end, "conf": conf} for w, end, conf in words]})
 
 
-class PushToTalkInputTest(unittest.TestCase):
-    def record(self, hardware):
-        input = hardware.input()
-        self.assertTrue(input.wait_for_press(lambda: hardware.now < 60))
-        return input.record(lambda: True)
+class Recognizer:
+    """Liefert nach dem n-ten Stück das vorgegebene Ergebnis oder Teilergebnis."""
 
-    def test_records_from_press_to_release(self):
-        pcm = self.record(Hardware((1.0, 3.0)))
+    def __init__(self, results=None, partial_from=None):
+        self.results = results or {}
+        self.partial_from = partial_from
+        self.fed = 0
 
-        self.assertAlmostEqual(len(pcm) / SECOND, 2.0, delta=0.1)
+    def AcceptWaveform(self, _):
+        self.fed += 1
+        return self.fed in self.results
 
-    def test_a_button_held_from_the_start_does_not_count(self):
-        hardware = Hardware((0.0, 1.0), (2.0, 3.0))
-        self.record(hardware)
+    def Result(self):
+        return self.results[self.fed]
 
-        self.assertGreater(hardware.now, 2.0)
+    def PartialResult(self):
+        heard = self.partial_from is not None and self.fed >= self.partial_from
+        return json.dumps({"partial": "wie" if heard else ""})
 
-    def test_a_very_short_press_gives_nothing(self):
-        self.assertEqual(self.record(Hardware((1.0, 1.15))), b"")
 
-    def test_stops_the_microphone_after_15_seconds_and_waits_for_release(self):
-        hardware = Hardware((1.0, 30.0))
-        pcm = self.record(hardware)
+def seconds(count):
+    """read(), das je Aufruf eine Sekunde Ton liefert, durchnummeriert."""
+    chunks = (bytes([number]) * SECOND for number in range(1, count + 1))
+    return lambda: next(chunks)
 
-        self.assertAlmostEqual(len(pcm) / SECOND, 15.0, delta=0.1)
-        self.assertLess(hardware.recorder_closed_at, 17)
-        self.assertGreaterEqual(hardware.now, 30)
+
+class WakeWordTest(unittest.TestCase):
+    def hear(self, *words, count=4):
+        left = iter([True] * count)
+        return wait_for_wake_word(seconds(count), Recognizer({3: result(*words)}),
+                                  lambda: next(left, False))
+
+    def test_returns_the_audio_after_the_wake_word(self):
+        tail = self.hear(("hey", 1.5, 1.0), ("clio", 2.0, 1.0))
+
+        self.assertEqual(tail, b"\3" * SECOND)
+
+    def test_ignores_other_speech_and_unsure_matches(self):
+        self.assertIsNone(self.hear(("[unk]", 1.0, 1.0), ("clio", 2.0, 1.0)))
+        self.assertIsNone(self.hear(("hey", 1.0, 1.0), ("clio", 2.0, 0.5)))
+
+
+class QuestionTest(unittest.TestCase):
+    def record(self, recognizer, count=20, start=b""):
+        return record_question(seconds(count), recognizer, lambda: True, start)
+
+    def test_keeps_recording_a_question_begun_with_the_wake_word(self):
+        pcm = self.record(Recognizer({3: result(text="wie lange")}, 1), start=b"\0" * SECOND)
+
+        self.assertEqual(len(pcm), 3 * SECOND)
+
+    def test_ends_at_the_pause_after_speech(self):
+        pcm = self.record(Recognizer({2: result(text=""), 4: result(text="wie lange")}, 3))
+
+        self.assertEqual(len(pcm), 4 * SECOND)
+
+    def test_nobody_speaking_gives_nothing(self):
+        self.assertEqual(self.record(Recognizer(), count=5), b"")
+
+    def test_stops_after_15_seconds(self):
+        self.assertEqual(len(self.record(Recognizer(partial_from=1))), 15 * SECOND)
 
 
 class Connection:
@@ -166,6 +177,15 @@ class VoicePlaybackTest(unittest.TestCase):
         self.playback.play("refocus")
         self.assertEqual(self.popen.call_count, 1)
 
+    def test_waits_for_the_speaker_while_the_microphone_is_open(self):
+        playback = VoicePlayback(self.directory, "default", 2.5)
+        playback.set_microphone_open(True)
+        playback.play("refocus")
+
+        command = self.popen.call_args.args[0]
+        self.assertEqual((command[0], command[3], command[4]), ("sh", "2.5", "aplay"))
+        self.assertTrue(playback.playing())
+
     def test_the_answer_follows_the_meow_as_a_wave_file(self):
         played = []
 
@@ -182,16 +202,14 @@ class VoicePlaybackTest(unittest.TestCase):
 
 
 class AnswerTest(unittest.TestCase):
-    def test_one_question_from_recording_to_playback(self):
+    def test_one_question_from_audio_to_playback(self):
         dashboard = Mock()
         dashboard.state.return_value = {
             "timer": {"phase": "focus", "remainingSeconds": 60},
             "stats": {"demo": True, "todaySeconds": 5, "weekSeconds": 5}}
-        input = Mock()
-        input.record.return_value = b"\0\0"
         ask = Mock(return_value=VoiceAnswer(b"ab", "Frage", "Antwort"))
 
-        previous = answer_one_question(dashboard, input, ask, None, lambda: True)
+        previous = answer_question(dashboard, b"\0\0", ask, None, lambda: True)
 
         self.assertIn('"focus_seconds_today": 0', ask.call_args.args[1])
         dashboard.speak_voice_answer.assert_called_once_with(b"ab")

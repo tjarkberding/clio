@@ -36,13 +36,13 @@ const voiceStatus = find('#voice-status');
 const voiceQuestion = find('#voice-question');
 const voiceAudio = find('#voice-audio');
 const questionMessages = {
-  starting: 'Starting push-to-talk…',
-  ready: 'Hold the button on Clio to ask a question.',
+  starting: 'Starting voice questions…',
+  ready: 'Say “Hey Clio” to ask a question.',
   listening: 'Clio is listening…',
   thinking: 'Clio is thinking…',
   speaking: 'Clio is answering through its speaker.',
-  error: 'Clio couldn’t answer. Hold the button to try again.',
-  unavailable: 'Push-to-talk is unavailable. Check the Pi logs.',
+  error: 'Clio couldn’t answer. Say “Hey Clio” to try again.',
+  unavailable: 'Voice questions are unavailable. Check the speaker and the Pi logs.',
 };
 let state;
 let online = false;
