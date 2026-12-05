@@ -125,10 +125,11 @@ def _read_face(observation) -> dict | None:
 
 
 class Dashboard:
-    """Thread-sicher; Webserver und Push-to-Talk teilen sich eine Instanz."""
+    """Thread-sicher; Webserver und gesprochene Fragen teilen sich eine Instanz."""
 
     def __init__(self, data_directory, demo: bool = False, audio_directory=Path(),
-                 playback_device: str | None = None, companion_tracking: bool = False):
+                 playback_device: str | None = None, companion_tracking: bool = False,
+                 speaker_switch_seconds: float = 0.0):
         directory = Path(data_directory)
         directory.mkdir(parents=True, exist_ok=True)
         self._file = directory / "dashboard.json"
@@ -145,7 +146,7 @@ class Dashboard:
         self._cue: str | None = None
         self._voice_sequence = 0
         self._question_status: str | None = None
-        self._playback = VoicePlayback(audio_directory, playback_device)
+        self._playback = VoicePlayback(audio_directory, playback_device, speaker_switch_seconds)
         self._dirty = False
         self._last_saved = 0
         self._lock = threading.Lock()
@@ -290,6 +291,15 @@ class Dashboard:
                     "block": self._active_block()}
 
     # Stimme
+
+    def may_listen(self) -> bool:
+        """Ob das Mikrofon offen sein darf: Clio ist an, nicht stumm und selbst still."""
+        with self._lock:
+            return (self._settings["active"] and not self._settings["silentMode"]
+                    and not self._playback.playing())
+
+    def set_microphone_open(self, is_open: bool) -> None:
+        self._playback.set_microphone_open(is_open)
 
     def begin_voice_question(self) -> bool:
         with self._lock:

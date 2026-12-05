@@ -2,19 +2,17 @@ services:
   clio:
     build:
       args:
-        CLIO_BUILD_PUSH_TO_TALK: "ON"
-    devices:
-      - "${CLIO_GPIO_CHIP:-/dev/gpiochip0}:${CLIO_GPIO_CHIP:-/dev/gpiochip0}:rw"
-    group_add:
-      - "${CLIO_GPIO_GID:-997}"
+        CLIO_BUILD_VOICE: "ON"
     environment:
-      CLIO_PUSH_TO_TALK: "1"
-      CLIO_GPIO_CHIP: "${CLIO_GPIO_CHIP:-/dev/gpiochip0}"
-      CLIO_PTT_GPIO: "${CLIO_PTT_GPIO:-17}"
+      CLIO_WAKE_WORD: "1"
+      CLIO_VOSK_MODEL: /app/models/vosk-model-small-en-us-0.15
       CLIO_ALSA_MIC: "${CLIO_ALSA_MIC:-default}"
       CLIO_ALSA_DEVICE: "${CLIO_ALSA_DEVICE:-default}"
+      CLIO_SPEAKER_SWITCH_SECONDS: "${CLIO_SPEAKER_SWITCH_SECONDS:-0}"
       CLIO_ELEVENLABS_VOICE_ID: "${CLIO_ELEVENLABS_VOICE_ID:-}"
       CLIO_ELEVENLABS_KEY_FILE: /run/secrets/elevenlabs_api_key
+    volumes:
+      - ./models:/app/models:ro
     secrets:
       - elevenlabs_api_key
 

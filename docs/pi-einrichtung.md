@@ -187,8 +187,6 @@ Hält ein anderes Programm den Pin, meldet Clio `Kein rotes Licht` und läuft oh
 pkill -f led_on.py
 ```
 
-GPIO 17 ist auch die Vorgabe für den Push-to-talk-Button ([README](../README.md#push-to-talk-on-raspberry-pi-5)). Wer beides nutzt, steckt den Button an einen anderen Pin und setzt `CLIO_PTT_GPIO`.
-
 ## Ansage über Bluetooth
 
 Ab 20 s einer Unterbrechung (Eskalationsstufe 2, mit `--demo` ab 10 s) spielt das Dashboard eine der beiden vorab mit ElevenLabs erzeugten Ansagen aus `public/audio/`, ohne Internet. Abgespielt wird mit `aplay` in einem eigenen Prozess, die Erkennung wartet nicht darauf. Auf unserem Pi laufen PipeWire und WirePlumber; Ton über den Bose SoundLink Mini II wurde am 05.12.2026 geprüft, ohne mitgeschriebene Messwerte.
@@ -220,6 +218,32 @@ aplay -D default public/audio/refocus.wav
 ```
 
 `wpctl status` zeigt unter *Sinks*, wohin der Ton geht; ohne verbundenen Lautsprecher steht dort nur `Dummy Output`. Die Box am besten am Strom lassen, damit sie sich nicht abschaltet.
+
+## Fragen mit „Hey Clio“
+
+Clio hört über das Mikrofon der Bose dauerhaft zu und erkennt „Hey Clio“ auf dem Pi. Braucht die [Ansage über Bluetooth](#ansage-über-bluetooth), im Verzeichnis des Repos:
+
+```bash
+.venv/bin/pip install -r requirements-voice.txt
+mkdir -p models && cd models
+curl -LO https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+python3 -m zipfile -e vosk-model-small-en-us-0.15.zip .
+rm vosk-model-small-en-us-0.15.zip
+```
+
+Den ElevenLabs-API-Key (Zugriff auf die Realtime API) selbst eintragen, er gehört nicht ins Repo:
+
+```bash
+mkdir -p ~/.config/clio
+(umask 077; read -rsp 'ElevenLabs API key: ' key; printf '%s
+' "$key" > ~/.config/clio/elevenlabs-key)
+```
+
+Danach hört `scripts/clio.sh start` zu und meldet `Clio hört auf „Hey Clio“.`; `CLIO_WAKE_WORD=0` davor schaltet es ab. Alle im Team nutzen denselben Benutzer, also auch denselben Key.
+
+Solange das Mikrofon offen ist, läuft die Bose im Telefonmodus (mSBC, mono). Vor einer Ansage oder Antwort schließt Clio es und wartet 2,5 s: Am 05.12.2026 war die Box 2 s nach dem Schließen wieder im normalen Wiedergabemodus, und nach dem Öffnen kam nach 0,85 s Signal.
+
+Hörtest am selben Tag mit `experiments/wake_word_test.py`: 8 von 10 „Hey Clio“ erkannt, keine Fehlauslösung in 60 s Reden. Ein früherer Lauf mit deutlich leiserem Ton erkannte 0 von 10, die Ursache ist offen.
 
 ## Wenn es nicht geht
 

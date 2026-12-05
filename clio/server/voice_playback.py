@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import wave
 from pathlib import Path
 
@@ -16,11 +17,17 @@ class VoicePlayback:
     """Höchstens eine Wiedergabe zur Zeit; eine Frage hat Vorrang vor Ansagen.
 
     Ohne device ist alles ohne Wirkung. Thread-sicher.
+
+    switch_seconds: so lange nach dem Schließen des Mikrofons wartet die Wiedergabe,
+    damit ein Bluetooth-Lautsprecher aus dem Telefonmodus zurück ist.
     """
 
-    def __init__(self, audio_directory, device: str | None):
+    def __init__(self, audio_directory, device: str | None, switch_seconds: float = 0.0):
         self._directory = Path(audio_directory)
         self._device = device
+        self._switch_seconds = switch_seconds
+        self._microphone_open = False
+        self._microphone_closed = float("-inf")
         self._lock = threading.Lock()
         self._player: subprocess.Popen | None = None
         self._question = False
@@ -29,6 +36,16 @@ class VoicePlayback:
     @property
     def enabled(self) -> bool:
         return self._device is not None
+
+    def playing(self) -> bool:
+        with self._lock:
+            return self._playing()
+
+    def set_microphone_open(self, is_open: bool) -> None:
+        with self._lock:
+            if self._microphone_open and not is_open:
+                self._microphone_closed = time.monotonic()
+            self._microphone_open = is_open
 
     def play(self, cue: str) -> None:
         if not self.enabled:
@@ -117,10 +134,20 @@ class VoicePlayback:
         if not file.is_file():
             print(f"Clio voice clip is unavailable: {file}", file=sys.stderr, flush=True)
             return False
-        command = ["aplay", "-q", "-D", self._device, "--", str(file)]
+        command = ["aplay", "-q", "-D", self._device, "--", str(file)] + (["-"] if answer else [])
+        delay = self._switch_delay()
+        if delay:
+            # Gilt ab sofort als Wiedergabe, damit der Zuhörer das Mikrofon schließt.
+            command = ["sh", "-c", 'sleep "$0" && exec "$@"', f"{delay:.1f}"] + command
         try:
-            self._player = subprocess.Popen(command + (["-"] if answer else []), stdin=answer)
+            self._player = subprocess.Popen(command, stdin=answer)
         except OSError as error:
             print(f"Clio could not start aplay: {error}", file=sys.stderr, flush=True)
             return False
         return True
+
+    def _switch_delay(self) -> float:
+        if self._microphone_open:
+            return self._switch_seconds
+        since = time.monotonic() - self._microphone_closed
+        return round(max(0.0, self._switch_seconds - since), 1)

@@ -8,7 +8,7 @@ docker compose up --build -d
 
 Open [Clio on this computer](http://127.0.0.1:8080). The welcome page shows the current week's productivity. The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, and the animated paper-ball reminder. **Productivity** shows the daily breakdown. **Pomodoro** configures focus sessions and breaks.
 
-Without Docker, run `python -m clio.server` from the project directory. It needs no extra packages and uses the timer-based preview unless `CLIO_TRACKING=companion` is set. Push-to-talk also needs `pip install -r requirements-voice.txt`.
+Without Docker, run `python -m clio.server` from the project directory. It needs no extra packages and uses the timer-based preview unless `CLIO_TRACKING=companion` is set. Spoken questions also need `pip install -r requirements-voice.txt`.
 
 The named `clio-data` volume preserves settings and tracked time between container restarts. Stop the dashboard with `docker compose down`.
 
@@ -40,39 +40,19 @@ Clio plays the bundled **Refocus** and **Return to desk** clips offline. Each st
 
 During a focus block, Clio speaks once per distraction when it reaches the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds. A visible face selects “Hey. Back to the task. You’ve got this.” An absent face selects “Come on back. Your focus block is still running.”
 
-## Push-to-talk on Raspberry Pi 5
+## Ask Clio with "Hey Clio"
 
-Connect a momentary button between an unused GPIO and ground. The default is **BCM GPIO 17** (header pin 11) and GND (for example, pin 9). The Companion's red LED also uses GPIO 17, so wire the button elsewhere and set `CLIO_PTT_GPIO` when you use both. Clio uses the Pi's internal pull-up. Connect a Linux ALSA microphone and speaker. A USB microphone or USB audio adapter is sufficient.
+Clio listens all the time through the microphone of the speaker, for us the Bluetooth speaker from the [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio). Say **"Hey Clio"** and ask your question, in one breath or after a short pause. The wake word is recognised on the Pi with [Vosk](https://alphacephei.com/vosk/); audio leaves the device only after it ([ADR 0007](docs/adr/0007-ton-verlaesst-den-pi-erst-nach-dem-weckwort.md)). The question ends at the first pause, after 15 seconds at most. Clio then plays its kitten meow and the reply.
 
-On the Pi, use `gpiodetect` to find the header GPIO chip labeled `pinctrl-rp1`. Set `CLIO_GPIO_CHIP` in `.env` if it differs from `/dev/gpiochip0`. Use `stat -c '%g' /dev/gpiochip0` with that device path to get the numeric group for `CLIO_GPIO_GID`. Set `CLIO_PTT_GPIO` if you wired another BCM pin. Use `arecord -L` to find the ALSA input name for `CLIO_ALSA_MIC`. Try `default` or a `plughw:` device so ALSA can convert the recording to 24 kHz. Playback uses the speaker settings above.
+While Clio plays a reminder or an answer, the microphone is closed. This lets a Bluetooth speaker leave its phone-call mode, so playback starts `CLIO_SPEAKER_SWITCH_SECONDS` (default 2.5) after the microphone closes. In the Companion tab, activate Clio and turn off Silent mode; otherwise the microphone stays closed. The tab shows the current voice status, also available as `voice.question` in `GET /api/state`.
 
-From the project directory on the Pi, run the following in Bash. When prompted, enter an ElevenLabs API key with access to the Realtime API. Compose mounts the key as a file for the Clio process.
+On the Pi without Docker, `scripts/clio.sh start` turns listening on when an ElevenLabs API key is in `~/.config/clio/elevenlabs-key`; see the [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio). With Docker, for a speaker and microphone exposed as ALSA devices, put the model into `models/` and the key into `.env.elevenlabs-key`, readable by the container user, then add the overrides:
 
-```bash
-clio_compose() {
-  docker compose -f compose.yaml -f compose.speaker.yaml -f compose.ptt.yaml "$@"
-}
-
-(
-  umask 077
-  read -rsp 'ElevenLabs API key: ' clio_key
-  printf '\n'
-  printf '%s\n' "$clio_key" > .env.elevenlabs-key
-)
-
-clio_compose build
-clio_image=$(clio_compose config --images)
-clio_uid=$(docker run --rm --entrypoint id "$clio_image" -u)
-sudo chown "$clio_uid" .env.elevenlabs-key
-sudo chmod 0400 .env.elevenlabs-key
-clio_compose up -d --wait
+```sh
+docker compose -f compose.yaml -f compose.speaker.yaml -f compose.voice.yaml up --build -d
 ```
 
-In the Companion tab, activate Clio and turn off Silent mode. Hold the button while asking a question, then release it to send. Clio listens for up to 15 seconds per press, then plays its kitten meow and the reply through the Pi speaker. The Companion tab shows the current voice status. Silent mode or deactivation cancels an active question.
-
-Eleven Realtime v1 Mini generates the reply. The default voice is Peanut, the same character voice used for the reminders. Set `CLIO_ELEVENLABS_VOICE_ID` in `.env` to select another ElevenLabs voice from your account. The request sends the question audio and a snapshot of the active timer and real focus totals. When ElevenLabs returns transcripts, Clio can include the last exchange for follow-up questions within two minutes. Camera images stay on the Pi. Internet access is required for questions. The saved reminders play offline.
-
-If voice is unavailable, run `clio_compose logs -f clio` and check the Pi's GPIO and ALSA device names and permissions. The `voice.question` field in `GET /api/state` reports the status for a Pi display client that wants to show listening, thinking, and speaking indicators.
+Eleven Realtime v1 Mini generates the reply. The default voice is Peanut, the same character voice used for the reminders. Set `CLIO_ELEVENLABS_VOICE_ID` to select another ElevenLabs voice from your account. The request sends the question audio and a snapshot of the active timer and real focus totals. When ElevenLabs returns transcripts, Clio can include the last exchange for follow-up questions within two minutes. Camera images stay on the Pi. Internet access is required for questions. The saved reminders play offline.
 
 ## Connect the Raspberry Pi Companion
 
