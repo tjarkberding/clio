@@ -67,6 +67,14 @@ Braucht beide Modelle aus Schritt 3 und 5.
 
 In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen vorerst nur als Text, das Display folgt mit Issue #6. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
 
+Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
+
+- Wegdrehen nach links macht die Companion-Augen nach 10 s böse, Zurückdrehen macht sie ruhig.
+- Gesenkter Kopf und kurze Blicke zur Seite lösen nichts aus.
+- **Wegdrehen nach rechts wird bei diesem Aufbau meist nicht erkannt.** In einer Messung mit langsamem Drehen ging das Gesicht etwa 55 bis 60 Grad rechts von der Kamera verloren. Bei Arbeitsrichtung -26 Grad blieb nur ein Fenster von etwa 20 bis 30 Grad; weiter gedreht gilt die Kopfdrehung als unbekannt. Nach links wurde das Gesicht bis mindestens +50 Grad erkannt.
+
+Abhilfe wäre eine Kamera möglichst in Arbeitsrichtung (Arbeitsrichtung nahe 0), das ist nicht nachgeprüft. Für die Demo mit diesem Aufbau nach links wegschauen.
+
 ## Kopfdrehung
 
 `clio.face` gibt die rohe Kopfdrehung mit aus: 0 zur Kamera, zur eigenen linken Seite positiv, geglättet mit dem Median der letzten 0,5 s. Ohne erkanntes Gesicht ist sie unbekannt.
