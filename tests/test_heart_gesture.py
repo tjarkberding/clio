@@ -81,8 +81,8 @@ class HeartGestureTest(unittest.TestCase):
 
     def test_a_slow_frame_rate_does_not_lose_the_heart_between_searches(self):
         gesture = HeartGesture()
-        for frame in range(13):  # 4 Bilder/s, Suche auf jedem 3. Bild
-            now = frame / 4
+        for frame in range(10):  # 3 Bilder/s, Suche auf jedem 3. Bild
+            now = frame / 3
             self.assertTrue(gesture.see(now, True if frame % 3 == 0 else None), now)
             joyful = gesture.react(now, blocked=False)
 
