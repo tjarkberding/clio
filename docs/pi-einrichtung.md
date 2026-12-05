@@ -16,9 +16,11 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ## 2. Virtuelle Umgebung
 
 ```bash
-python3 -m venv .venv
+python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt
 ```
+
+`--system-site-packages` braucht das Display: Es nutzt die Systempakete `python3-rpi-lgpio` und `python3-spidev` (auf unserem Pi installiert). Per pip lässt sich `lgpio` dort nicht bauen, weil `swig` fehlt. Eine schon vorhandene Umgebung stellt man in `.venv/pyvenv.cfg` mit `include-system-site-packages = true` um und installiert danach die Anforderungen erneut.
 
 Auf dem Pi geprüft am 05.12.2026: Python 3.13.5, `mediapipe` 1.3.0, `depthai` 3.13.0 und NumPy 2.5.5 laufen zusammen in einer Umgebung.
 
@@ -74,6 +76,32 @@ Eine normale Drehung nach links funktioniert laut Handtest; Zahlen dazu gibt es 
 Beide Modelle zusammen: 15 Bilder/s, Pose 27 ms, Gesicht 17 ms je Bild.
 
 Die Kamera steht auf unserem Aufbau auf dem Kopf; `clio/camera.py` dreht das Bild (`UPSIDE_DOWN`). Steht sie aufrecht, dort auf `False` setzen.
+
+## Displays mit den Companion-Augen
+
+Zwei Joy-it RB-TFT1.8 (ST7735R, 128×160), quer eingebaut, je ein Auge. Links und rechts von vorn gesehen. So sind sie auf unserem Pi gesteckt; das weicht bei DC und RES von der Joy-it-Anleitung ab.
+
+| Display | Links | Rechts |
+| --- | --- | --- |
+| VCC | 3,3 V (nicht 5 V) | 3,3 V (nicht 5 V) |
+| GND | GND | GND |
+| SCL | GPIO 11 | GPIO 21 |
+| SDA | GPIO 10 | GPIO 20 |
+| CS | GPIO 8 | GPIO 18 |
+| RS/DC | GPIO 24 | GPIO 23 |
+| RES | GPIO 25 | GPIO 22 |
+
+SPI muss eingeschaltet sein (`sudo raspi-config`, *Interface Options* → *SPI*). Das linke Display ist um 180 Grad gedreht eingebaut, `clio/display.py` gleicht das aus. Die Pakete kommen aus Schritt 2.
+
+Das rechte Display liegt auf den Pins des zweiten Hardware-SPI. Ist es nicht eingeschaltet (`/dev/spidev1.0` fehlt), steuert das Programm es in Software an, dann dauert jedes Bild etwa 6 s und hält so lange alles an. Einschalten mit `sudo dtoverlay spi1-1cs` (bis zum Neustart) oder dauerhaft mit `dtoverlay=spi1-1cs` in `/boot/firmware/config.txt`.
+
+Probe ohne Kamera, mit simulierter Ablenkung:
+
+```bash
+.venv/bin/python -m clio.simulation
+```
+
+Die Companion-Augen sind ruhig (blau), nach 15 s böse (rot) und nach 20 s wieder ruhig. Nach 25 s endet das Programm. Das Display wird beim Programmende dunkel. Erscheinen Rot und Blau vertauscht oder ist das Bild verschoben, in `clio/display.py` bei `st7735` `bgr=True` beziehungsweise `h_offset` und `v_offset` setzen.
 
 ## Wenn es nicht geht
 
