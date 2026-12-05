@@ -5,7 +5,10 @@ const routeNames = {
   home: 'Home', companion: 'Companion', productivity: 'Productivity', pomodoro: 'Pomodoro',
 };
 const phaseNames = { focus: 'Focus block', break: 'Short break', longBreak: 'Long break' };
-const eyePhaseNames = { chill: 'Chill', attentive: 'Neutral', angry: 'Angry' };
+const eyePhaseNames = {
+  booting: 'Waking up', chill: 'Chill', attentive: 'Neutral', away: 'Looking away',
+  angry: 'Angry', angry_away: 'Angry · Looking away', satisfied: 'Satisfied', complete: 'Focus complete',
+};
 const distractionNames = {
   absent: 'Away from desk',
   head_turned: 'Head turned away',
@@ -138,15 +141,14 @@ function renderStatistics(stats) {
 function currentEyePhase() {
   const { phase } = state.timer;
   const { detection } = state.device;
-  if (phase === 'break' || phase === 'longBreak') return 'chill';
   return detection?.eyePhase ?? (phase === 'focus' ? 'attentive' : 'chill');
 }
 
 function renderGaze() {
   if (!state) return;
   const { active, followFace } = state.settings;
-  const attentive = currentEyePhase() === 'attentive';
-  const position = active && followFace && attentive ? (state.device.face ?? pointer) : undefined;
+  const canFollow = ['attentive', 'away'].includes(currentEyePhase());
+  const position = active && followFace && canFollow ? (state.device.face ?? pointer) : undefined;
   const x = (position?.x ?? 0) * 12;
   const y = (position?.y ?? 0) * 9;
   for (const face of faces) {
@@ -215,9 +217,7 @@ function renderControls() {
   const { active, faceArt, followFace, shootingMode, silentMode } = state.settings;
   const { connected, face: position, tracking, detection } = state.device;
   const eyePhase = currentEyePhase();
-  const onBreak = state.timer.phase === 'break' || state.timer.phase === 'longBreak';
-  const eyeLabel = eyePhase === 'chill' && !onBreak && detection?.present
-    ? 'Satisfied' : eyePhaseNames[eyePhase];
+  const eyeLabel = eyePhaseNames[eyePhase] ?? 'Chill';
   for (const face of faces) {
     face.dataset.art = faceArt;
     face.dataset.active = active ? 'on' : 'off';
@@ -228,7 +228,7 @@ function renderControls() {
   const live = distractionNames[detection?.reason] ?? presence;
   const connection = connected ? 'Pi connected' : tracking ? 'Pi disconnected' : 'Local preview';
   find('#home-device-summary').textContent = !active ? 'Companion inactive'
-    : tracking ? (connected ? `${eyeLabel} · ${live}` : connection)
+    : tracking ? (connected ? (eyeLabel === live ? eyeLabel : `${eyeLabel} · ${live}`) : connection)
       : `${faceArt[0].toUpperCase()}${faceArt.slice(1)} eyes · ${silentMode ? 'Silent mode' : 'Reminders on'}`;
   find('#preview-status').textContent = !active ? 'Inactive' : connection;
   const detectionSummary = find('#detection-summary');

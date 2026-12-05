@@ -8,6 +8,7 @@ Kamerabilder werden nie ausgegeben.
 
 import argparse
 import os
+import signal
 import time
 
 import mediapipe as mp
@@ -111,6 +112,9 @@ class AllCompanionEyes:
             print(f"Companion-Augen: Phase {phase.name.lower() if phase else 'off'}", flush=True)
             self._phase = phase
 
+    def close(self) -> None:
+        self._displays.close()
+
 
 def run(
     camera,
@@ -129,8 +133,15 @@ def run(
     timestamp_ms = -1
     frames = total_frames = 0
     last_found = False  # ob die letzte Suche ein Handy fand, für die Ausgabe
+    stopping = False
+
+    def request_stop(_signal, _frame):
+        nonlocal stopping
+        stopping = True
+
+    previous_handler = signal.signal(signal.SIGTERM, request_stop)
     try:
-        while seconds is None or now - start < seconds:
+        while not stopping and (seconds is None or now - start < seconds):
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
             # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
             timestamp_ms = max(timestamp_ms + 1, int((now - start) * 1000))
@@ -159,6 +170,8 @@ def run(
             now = time.monotonic()
     except KeyboardInterrupt:
         pass
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
     now = time.monotonic()
     if isinstance(companion, DashboardLink):
         companion.finish(now)

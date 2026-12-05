@@ -294,12 +294,14 @@ class Learning:
         }
 
     def _head_turned(self, yaw: float | None) -> bool | None:
-        direction = self._direction
-        if yaw is None or direction is None or not math.isfinite(yaw):
-            return None
-        # Kleinste Winkeldifferenz, damit der Sprung bei +/-180 Grad nicht zählt.
-        difference = math.remainder(yaw - direction, 360)
-        return abs(difference) > self._settings.head_turn_threshold_degrees
+        return head_turned(yaw, self._direction, self._settings.head_turn_threshold_degrees)
+
+
+def head_turned(yaw: float | None, direction: float | None, threshold: float) -> bool | None:
+    if yaw is None or direction is None or not math.isfinite(yaw):
+        return None
+    # Kleinste Winkeldifferenz, damit der Sprung bei +/-180 Grad nicht zählt.
+    return abs(math.remainder(yaw - direction, 360)) > threshold
 
 
 def _median_degrees(angles: list[float]) -> float:

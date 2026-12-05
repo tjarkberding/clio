@@ -9,12 +9,15 @@ from urllib.request import Request, urlopen
 from .companion import Companion
 from .companion_eyes import FACE_ART, EyePhase
 from .eyes import MAX_LOWERED_DEGREES, MIN_CLOSED_SCORE
-from .learning import Settings
+from .learning import Settings, head_turned
 from .learning_unit import Command, Phase, UnitStatus
 
 REPORT_INTERVAL = 0.5
 REQUEST_TIMEOUT = 0.3
 SATISFIED_SECONDS = 2.0
+BOOT_SECONDS = 1.4
+COMPLETE_SECONDS = 1.4
+PHONE_EYE_SECONDS = 2.0
 
 
 @dataclass
@@ -27,6 +30,8 @@ class Block:
     observed_at: float
     status: UnitStatus | None = None
     satisfied_until: float = 0.0
+    phone_since: float | None = None
+    phone_angry: bool = False
 
     @property
     def learning_seconds(self) -> float:
@@ -36,8 +41,7 @@ class Block:
 class DashboardLink:
     """Der Dashboard-Timer gibt die Blöcke vor. Companion berechnet ihre Lernzeit.
 
-    Ohne Fokusblock läuft keine Lerneinheit: Die Companion-Augen wachen dann nur
-    auf, wenn jemand da ist, und eskalieren nicht.
+    Ohne Fokusblock zeigen die Companion-Augen den Start, das Blockende oder den Ruhezustand.
 
     companion_eyes bietet set_face_art, show_phase und report_level. report_end
     bekommt am Ende jedes Blocks seinen Beginn, die Zeitleiste und den Endstand.
@@ -63,10 +67,13 @@ class DashboardLink:
         self._follow_face = False
         self._available = None
         self._detection = (None, None, None)
-        self._someone_there = False  # weckt die Augen auch ohne Fokusblock
+        self._someone_there = False
+        self._looking_away = False
+        self._ready_at: float | None = None
+        self._complete_until = 0.0
         self._face_art = "cat"
         self._eyes.set_face_art(self._face_art)
-        self._eyes.show_phase(EyePhase.CHILL)
+        self._eyes.show_phase(None)
 
     def frame(
         self,
@@ -78,6 +85,8 @@ class DashboardLink:
         position: tuple[float, float] | None = None,
         phone_visible: bool | None = None,
     ) -> UnitStatus | None:
+        if self._ready_at is None:
+            self._ready_at = now
         block = self._block
         self._someone_there = bool(present or position)
         # Im Block gilt wie in der Lernlogik nur die Pose als anwesend.
@@ -85,19 +94,32 @@ class DashboardLink:
         if block and now >= block.deadline:
             self._finish_block(now)
         elif block:
+            was_angry = self._eyes_are_angry()
+            if phone_visible is True:
+                if block.phone_since is None:
+                    block.phone_since = now
+                block.phone_angry = now - block.phone_since >= PHONE_EYE_SECONDS
+            elif phone_visible is False:
+                block.phone_since = None
+                block.phone_angry = False
             status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible)
-            if status.escalation_level > 0:
-                block.satisfied_until = 0.0
-            elif block.status and block.status.escalation_level > 0:
-                block.satisfied_until = now + SATISFIED_SECONDS
             block.status = status
+            if self._eyes_are_angry():
+                block.satisfied_until = 0.0
+            elif was_angry:
+                block.satisfied_until = now + SATISFIED_SECONDS
             block.observed_at = now
             if block.status.working_direction_degrees is not None:
                 self._direction = block.status.working_direction_degrees
+        self._looking_away = self._someone_there and head_turned(
+            yaw, self._direction, self._settings.head_turn_threshold_degrees,
+        ) is True
 
         if now >= self._next_report:
             self._next_report = now + REPORT_INTERVAL
             self._exchange(now)
+            if self._block is not None and self._block is not block and phone_visible is True:
+                self._block.phone_since = now
         self._show_eyes(now, position)
         return self._block.status if self._block else None
 
@@ -105,7 +127,7 @@ class DashboardLink:
         if self._block and self._block.status:
             self._finish_block(now)
             self._exchange(now)
-        self._eyes.show_phase(EyePhase.CHILL if self._active else None, immediate=True)
+        self._eyes.close()
 
     def _finish_block(self, now: float) -> None:
         block = self._block
@@ -114,6 +136,7 @@ class DashboardLink:
         when = max(block.observed_at, min(now, block.deadline))
         block.status = block.companion.command(Command.END, when)
         block.observed_at = when
+        self._complete_until = now + COMPLETE_SECONDS
         self._report_end(block.started, block.companion.timeline(when), block.status)
 
     def _start_companion(self, now: float, deadline: float) -> Companion:
@@ -128,17 +151,23 @@ class DashboardLink:
         status = self._block.status if self._block else None
         return status.escalation_level if status else 0
 
+    def _eyes_are_angry(self) -> bool:
+        return bool(self._block and (self._block.phone_angry or self._escalation_level() > 0))
+
     def _eye_phase(self, now: float) -> EyePhase:
         block = self._block
-        if not block:
-            awake = self._timer_phase == "idle" and self._someone_there
-            return EyePhase.ATTENTIVE if awake else EyePhase.CHILL
-        if now >= block.deadline or (block.status and block.status.phase is not Phase.LEARNING_BLOCK):
+        if not block or now >= block.deadline or (block.status and block.status.phase is not Phase.LEARNING_BLOCK):
+            if now < self._complete_until:
+                return EyePhase.COMPLETE
+            if self._ready_at is not None and now - self._ready_at < BOOT_SECONDS:
+                return EyePhase.BOOTING
             return EyePhase.CHILL
-        if self._escalation_level() > 0:
+        if self._looking_away:
+            return EyePhase.ANGRY_AWAY if self._eyes_are_angry() else EyePhase.AWAY
+        if self._eyes_are_angry():
             return EyePhase.ANGRY
         if now < block.satisfied_until:
-            return EyePhase.CHILL
+            return EyePhase.SATISFIED
         return EyePhase.ATTENTIVE
 
     def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
@@ -146,7 +175,7 @@ class DashboardLink:
         phase = self._eye_phase(now)
         if not self._active:
             self._eyes.show_phase(None)
-        elif phase is EyePhase.ATTENTIVE:
+        elif phase in (EyePhase.ATTENTIVE, EyePhase.AWAY):
             self._eyes.show_phase(phase, position if self._follow_face else None)
         else:
             self._eyes.show_phase(phase)
@@ -162,7 +191,7 @@ class DashboardLink:
             "reason": status.distraction.value if status and status.distraction else None,
             "interruptionSeconds": int(status.interruption_time) if status else 0,
             "escalationLevel": self._escalation_level(),
-            "eyePhase": self._eye_phase(now).name.lower(),
+            "eyePhase": self._eye_phase(now).value,
             "learning": {
                 "id": block.id,
                 "seconds": max(0, int(block.learning_seconds)),

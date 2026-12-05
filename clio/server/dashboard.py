@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
+from ..companion_eyes import FACE_ART, EyePhase
 from .voice_playback import VoicePlayback
 
 OBSERVATION_LIFETIME = 5
@@ -22,9 +23,8 @@ VOICE_THRESHOLD = 20  # nur für Clients ohne Companion
 VOICE_LEVEL = 2  # Eskalationsstufe der Ansage
 MAX_REPORTED_DISTRACTION = 24 * 60 * 60
 
-FACE_ART = ("cat", "pixel", "calm")
 REASONS = ("absent", "head_turned", "phone", "eyes_closed", "gaze_away")
-EYE_PHASES = ("chill", "attentive", "angry")
+EYE_PHASES = tuple(phase.value for phase in EyePhase)
 MAXIMUM_SETTINGS = {"rounds": 12, "breakMinutes": 60, "longBreakMinutes": 120}
 DEFAULT_SETTINGS = {
     "faceArt": "cat", "shootingMode": False, "silentMode": False, "active": True,
@@ -275,7 +275,9 @@ class Dashboard:
 
             live = current or (self._timer.phase == "idle" and learning is None
                                and eye_phase is not None)
-            shown = "chill" if self._timer.phase in ("break", "longBreak") else eye_phase
+            shown = eye_phase
+            if self._timer.phase in ("break", "longBreak") and eye_phase not in ("booting", "complete"):
+                shown = "chill"
             self._detection = _Detection(present, reason if live else None,
                                          interruption if live else 0, level if live else 0, shown)
             distracted = current and reason is not None
