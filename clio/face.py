@@ -32,32 +32,32 @@ def main() -> None:
         with open_camera() as camera:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             try:
-                watch(camera, landmarker, seconds)
+                report_faces(camera, landmarker, seconds)
             except KeyboardInterrupt:
                 pass
 
 
-def watch(camera, landmarker, seconds: float | None) -> None:
+def report_faces(camera, landmarker, seconds: float | None) -> None:
     """Meldet etwa jede Sekunde, in wie vielen Bildern ein Gesicht war."""
-    start = report = time.monotonic()
+    start = last_report = time.monotonic()
     timestamp_ms = -1
-    frames = faces = 0
+    frames = frames_with_face = 0
     while seconds is None or time.monotonic() - start < seconds:
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=camera.read())
         # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
         timestamp_ms = max(timestamp_ms + 1, int((time.monotonic() - start) * 1000))
         result = landmarker.detect_for_video(image, timestamp_ms)
         frames += 1
-        faces += bool(result.face_landmarks)
+        frames_with_face += bool(result.face_landmarks)
         now = time.monotonic()
-        if now - report >= REPORT_SECONDS:
+        if now - last_report >= REPORT_SECONDS:
             answer = "ja" if result.face_landmarks else "nein"
             print(
-                f"Gesicht: {answer:4}  ({faces}/{frames} Bildern, "
-                f"{frames / (now - report):.1f} Bilder/s)",
+                f"Gesicht: {answer:4}  ({frames_with_face}/{frames} Bildern, "
+                f"{frames / (now - last_report):.1f} Bilder/s)",
                 flush=True,
             )
-            report, frames, faces = now, 0, 0
+            last_report, frames, frames_with_face = now, 0, 0
 
 
 if __name__ == "__main__":

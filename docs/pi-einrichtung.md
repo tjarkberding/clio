@@ -20,6 +20,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
+Auf dem Pi geprüft am 05.12.2026: Python 3.13.5, `mediapipe` 1.3.0, `depthai` 3.13.0 und NumPy 2.5.5 laufen zusammen in einer Umgebung.
+
 ## 3. Gesichtsmodell
 
 `models/` steht nicht im Git.
@@ -39,5 +41,5 @@ Etwa jede Sekunde erscheint eine Zeile wie `Gesicht: ja    (15/15 Bildern, 15.0 
 
 ## Wenn es nicht geht
 
-- **Die Kamera lässt sich nicht öffnen:** Es kann nur ein Programm gleichzeitig sie verwenden. Prüfen mit `ps aux | grep python` und mit den anderen absprechen. Läuft der Dienst `oak-live`, belegt er die Kamera: `systemctl --user stop oak-live`, hinterher `systemctl --user start oak-live`.
+- **Die Kamera lässt sich nicht öffnen:** Es kann nur ein Programm gleichzeitig sie verwenden. Prüfen mit `ps aux | grep python` und mit den anderen absprechen. Läuft auf unserem Pi der Dienst `oak-live` (Live-Ansicht, nicht Teil des Repos), belegt er die Kamera: `systemctl --user stop oak-live`, hinterher `systemctl --user start oak-live`.
 - **`USB: HIGH` statt `USB: SUPER`:** Die Kamera läuft nur mit USB 2. Kabel und Port prüfen.
