@@ -11,6 +11,12 @@ Das Gerät auf dem Schreibtisch, das dich beobachtet und dir Rückmeldung gibt.
 „Hey Clio“. Erst was du danach sagst, gilt dem **Companion**.
 _Avoid_: Aktivierungswort, Hotword
 
+**Geste**:
+Ein Zeichen, das du dem **Companion** mit den Händen in die Kamera zeigst. Bisher gibt es die **Herz-Geste**.
+
+**Herz-Geste**:
+Ein mit beiden Händen geformtes Herz. Hältst du es in der **Lerneinheit** etwa eine Sekunde, freut sich der **Companion**, bei jedem neu gezeigten Herz wieder. Es bewirkt nichts, solange die **Companion-Augen** sichtbar böse sind oder eine laufende **Unterbrechung** die **Toleranzschwelle** erreicht hat.
+
 **Companion-Augen**:
 Die angezeigten Augen des **Companion**, mit denen er dich ansieht. Nicht gemeint sind deine Augen, die er beobachtet.
 _Avoid_: Augen (allein)
@@ -41,7 +47,7 @@ Die Richtung, in die du beim Lernen schaust. Du legst sie zu Beginn jeder **Lern
 Du bist während eines **Lernblocks** länger als die **Toleranzschwelle** nicht am Platz. Sie wird wie eine **Ablenkung** gezählt und eskaliert.
 
 **Unterbrechung**:
-Die zusammenhängende Zeit während eines **Lernblocks**, in der ein **Anlass** erkannt wird, auch unter der **Toleranzschwelle**. Wechselt der **Anlass**, bleibt es dieselbe Unterbrechung.
+Die zusammenhängende Zeit während eines **Lernblocks**, in der ein **Anlass** erkannt wird, auch unter der **Toleranzschwelle**. Während du eine **Geste** zeigst, beginnt keine neue. Wechselt der **Anlass**, bleibt es dieselbe Unterbrechung.
 
 **Anlass**:
 Das erkannte Verhalten hinter einer **Unterbrechung**: sichtbares Handy, weggedrehter Kopf, geschlossene Augen, abgewandter Blick oder **Abwesenheit**.

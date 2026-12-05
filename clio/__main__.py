@@ -1,6 +1,7 @@
-"""Der Companion im Live-Bild: Wegdrehen, Weggehen, Augen zu oder ein Handy machen die Companion-Augen böse.
+"""Der Companion im Live-Bild: Wegdrehen, Weggehen, Augen zu oder ein Handy machen die Companion-Augen böse,
+ein mit zwei Händen gezeigtes Herz erfreut ihn.
 
-Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60] [--demo] [--phone-every 5]
+Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60] [--demo] [--phone-every 5] [--hand-every 3]
 Alle Zeiten und Schwellen zeigt python -m clio --help.
 Die Lerneinheit beginnt mit dem ersten Bild, Strg+C beendet sie. Die Companion-Augen erscheinen auf den Displays und als Text,
 ab der dritten Eskalationsstufe leuchtet das rote Licht. Die Ansage spielt das Dashboard (clio.server);
@@ -14,7 +15,7 @@ import time
 
 import mediapipe as mp
 
-from clio import face, phone, pose
+from clio import face, hands, phone, pose
 from clio.camera import open_camera
 from clio.companion import Companion
 from clio.companion_eyes import CompanionEyes, EyePhase
@@ -49,6 +50,12 @@ def main() -> None:
         default=phone.SEARCH_EVERY,
         help="Handy nur auf jedem so vielten Bild suchen (Standard: %(default)s)",
     )
+    parser.add_argument(
+        "--hand-every",
+        type=positive_int,
+        default=hands.SEARCH_EVERY,
+        help="Herz-Geste nur auf jedem so vielten Bild suchen (Standard: %(default)s)",
+    )
     add_arguments(parser)
     args = parser.parse_args()
     try:
@@ -59,6 +66,7 @@ def main() -> None:
         face.create_landmarker() as face_model,
         pose.create_landmarker() as pose_model,
         phone.create_detector() as phone_detector,
+        hands.open_landmarker() as hand_model,
     ):
         with open_display() as show, open_camera() as camera, open_red_light() as red_light:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
@@ -77,9 +85,11 @@ def main() -> None:
                 face_model,
                 pose_model,
                 phone_detector,
+                hand_model,
                 companion,
                 args.seconds,
                 args.phone_every,
+                args.hand_every,
             )
 
 
@@ -99,9 +109,9 @@ class AllOutputs:
         self._red_light = red_light
         self._phase: EyePhase | None = None
 
-    def update(self, escalation_level: int) -> None:
-        self._console.update(escalation_level)
-        self._displays.update(escalation_level)
+    def update(self, escalation_level: int, joyful: bool = False) -> None:
+        self._console.update(escalation_level, joyful)
+        self._displays.update(escalation_level, joyful)
         self._red_light.update(escalation_level)
 
     def report_level(self, escalation_level: int) -> None:
@@ -127,9 +137,11 @@ def run(
     face_model,
     pose_model,
     phone_detector,
+    hand_model,
     companion: Companion | DashboardLink,
     seconds: float | None,
     phone_every: int,
+    hand_every: int,
 ) -> None:
     """Eine Lerneinheit ab dem ersten Bild; solange es keinen Button gibt, startet sie selbst."""
     pixels = camera.read()
@@ -151,7 +163,8 @@ def run(
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
             # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
             timestamp_ms = max(timestamp_ms + 1, int((now - start) * 1000))
-            present = is_present(pose_model.detect_for_video(image, timestamp_ms).pose_landmarks)
+            poses = pose_model.detect_for_video(image, timestamp_ms).pose_landmarks
+            present = is_present(poses)
             face_result = face_model.detect_for_video(image, timestamp_ms)
             yaw = face.head_yaw(face_result)
             closure, lowered = face.eye_closure(face_result), face.head_lowered(face_result)
@@ -159,11 +172,15 @@ def run(
             if total_frames % phone_every == 0:
                 result = phone_detector.detect_for_video(image, timestamp_ms)
                 phone_found_now = last_found = phone.phone_found(result)
+            heart_found = None  # auf diesem Bild nicht gesucht
+            if hand_model and total_frames % hand_every == 0:
+                heart_found = hands.heart_found(hand_model, image, timestamp_ms, poses)
             if isinstance(companion, DashboardLink):
                 status = companion.frame(now, present, yaw, closure, lowered,
-                                         face.position(face_result), phone_found_now)
+                                         face.position(face_result), phone_found_now, heart_found)
             else:
-                status = companion.frame(now, present, yaw, closure, lowered, phone_found_now)
+                status = companion.frame(now, present, yaw, closure, lowered, phone_found_now,
+                                         heart_found)
             frames += 1
             total_frames += 1
             if now - last_report >= REPORT_SECONDS:

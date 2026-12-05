@@ -96,6 +96,8 @@ class Learning:
     sie: Wird innerhalb von unknown_gap wieder ein Anlass erkannt, läuft sie
     samt Lücke weiter. Sonst endet sie dort, wo die Lücke begann.
 
+    Während eine Geste gezeigt wird, beginnt keine neue Unterbrechung.
+
     Ausnahme beim Kopf: Ist die Kopfdrehung unbekannt, während die Person da
     ist, gilt der Kopf als weggedreht, wenn er es zuletzt war oder die letzten
     Bilder vor dem Verlust des Gesichts es zeigen. Wer so weit dreht, dass kein
@@ -138,6 +140,9 @@ class Learning:
         verdicts = self._judge(observation)
         self._keep_head_turned(verdicts, observation.head_yaws_before_loss_degrees)
         detected = [reason for reason, verdict in verdicts.items() if verdict]
+        # Die Hände einer Geste können das Gesicht verdecken.
+        if observation.heart_shown and self._interrupted_since is None:
+            detected = []
         self._open = {r for r in self._open if verdicts[r] is not False} | set(detected)
         if detected:
             if self._interrupted_since is None:

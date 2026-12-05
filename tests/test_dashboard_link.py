@@ -37,6 +37,65 @@ class DashboardLinkTest(unittest.TestCase):
             link.frame(30, False, None, None, None)
             eyes.show_phase.assert_called_with(EyePhase.CHILL)
 
+    def test_a_held_heart_pleases_the_companion_in_focus_and_pause_but_not_when_idle(self):
+        for phase, expected in (("focus", True), ("break", True), ("longBreak", True), ("idle", False)):
+            with self.subTest(phase=phase):
+                eyes = Mock()
+                reports = []
+                block = {"id": 1, "endsAt": 1060, "learningSeconds": 0} if phase == "focus" else None
+
+                def exchange(request, **_):
+                    if isinstance(request, str):
+                        return io.BytesIO(json.dumps(
+                            {"settings": {"faceArt": "cat"}, "timer": {"phase": phase}}).encode())
+                    reports.append(json.loads(request.data))
+                    return io.BytesIO(json.dumps({"tracking": True, "active": True, "block": block}).encode())
+
+                with (
+                    patch("clio.dashboard_link.time.time", return_value=1000),
+                    patch("clio.dashboard_link.time.monotonic", return_value=0),
+                    patch("clio.dashboard_link.urlopen", side_effect=exchange),
+                ):
+                    link = DashboardLink("http://dashboard", eyes, Settings(working_direction_degrees=0))
+                    for step in range(40):
+                        link.frame(step / 10, True, 0, None, None)
+                    for step in range(40, 56):
+                        link.frame(step / 10, True, 0, None, None, heart_found=True)
+
+                shown = eyes.show_phase.call_args.args[0]
+                self.assertEqual(shown is EyePhase.HEART, expected)
+                self.assertEqual(reports[-1]["eyePhase"] == "heart", expected)
+
+    def test_the_heart_does_nothing_while_the_eyes_are_visibly_angry(self):
+        eyes = Mock()
+        block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
+
+        def exchange(request, **_):
+            if isinstance(request, str):
+                return io.BytesIO(b'{"settings": {"faceArt": "cat"}, "timer": {"phase": "focus"}}')
+            return io.BytesIO(json.dumps({"tracking": True, "active": True, "block": block}).encode())
+
+        with (
+            patch("clio.dashboard_link.time.time", return_value=1000),
+            patch("clio.dashboard_link.time.monotonic", return_value=0),
+            patch("clio.dashboard_link.urlopen", side_effect=exchange),
+        ):
+            link = DashboardLink("http://dashboard", eyes, Settings(working_direction_degrees=0))
+            # Das Handy macht die Augen nach 2 s böse, weit unter der Toleranzschwelle.
+            for step in range(50):
+                link.frame(step / 10, True, 0, None, None, phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            for step in range(50, 66):
+                link.frame(step / 10, True, 0, None, None, phone_visible=True, heart_found=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+
+            # Handy weg und Herz neu gezeigt.
+            for step in range(66, 100):
+                link.frame(step / 10, True, 0, None, None, phone_visible=False, heart_found=False)
+            for step in range(100, 116):
+                link.frame(step / 10, True, 0, None, None, phone_visible=False, heart_found=True)
+            eyes.show_phase.assert_called_with(EyePhase.HEART)
+
     def test_displays_remain_black_before_the_first_camera_frame(self):
         eyes = Mock()
         DashboardLink("http://dashboard", eyes)
