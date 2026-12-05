@@ -14,6 +14,7 @@ PYTHON="$ROOT/.venv/bin/python"
 [ -x "$PYTHON" ] || PYTHON="$HOME/clio/.venv/bin/python"
 UNITS=(clio-companion clio-dashboard)
 KEY="${CLIO_ELEVENLABS_KEY_FILE:-$HOME/.config/clio/elevenlabs-key}"
+AGENT="${CLIO_ELEVENLABS_AGENT_ID:-$(cat "$HOME/.config/clio/elevenlabs-agent-id" 2>/dev/null || true)}"
 MODEL="${CLIO_VOSK_MODEL:-$ROOT/models/vosk-model-small-en-us-0.15}"
 # Mit vorhandenem Modell hört Clio auf „Hey Clio“; CLIO_WAKE_WORD=0 schaltet das ab.
 WAKE_WORD="${CLIO_WAKE_WORD:-$([ -d "$MODEL" ] && echo 1 || echo 0)}"
@@ -34,7 +35,8 @@ run() {  # Name, dann der Befehl
         -E CLIO_PUBLIC_DIR="$ROOT/public" \
         -E CLIO_DATA_DIR="$DATA" -E CLIO_LOCAL_AUDIO="${CLIO_LOCAL_AUDIO:-1}" \
         -E CLIO_ALSA_DEVICE="${CLIO_ALSA_DEVICE:-default}" -E CLIO_ALSA_MIC="${CLIO_ALSA_MIC:-default}" \
-        -E CLIO_WAKE_WORD="$WAKE_WORD" -E CLIO_ELEVENLABS_KEY_FILE="$KEY" -E CLIO_VOSK_MODEL="$MODEL" "$@"
+        -E CLIO_WAKE_WORD="$WAKE_WORD" -E CLIO_ELEVENLABS_KEY_FILE="$KEY" -E CLIO_VOSK_MODEL="$MODEL" \
+        -E CLIO_ELEVENLABS_AGENT_ID="$AGENT" "$@"
 }
 
 case "${1:-}" in

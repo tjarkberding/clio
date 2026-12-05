@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from clio.server.listening import record_question, wait_for_wake_word
-from clio.server.realtime_voice import VoiceAnswer, request_voice_answer
+from clio.server.realtime_voice import VoiceAnswer, request_agent_answer, request_voice_answer
 from clio.server.voice_playback import VoicePlayback
 from clio.server.voice_questions import VoiceQuestions, answer_question, read_api_key
 
@@ -144,6 +144,59 @@ class RealtimeVoiceTest(unittest.TestCase):
                                   (Connection(events()), {"allowed": lambda: False})):
             with self.assertRaises(RuntimeError):
                 self.ask(connection, **extra)
+
+
+class AgentVoiceTest(unittest.TestCase):
+    signed_url = "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_example&token=signed"
+
+    def test_authenticates_and_sends_only_the_recorded_question_and_context(self):
+        connection = Connection([
+            {"type": "ping", "ping_event": {"event_id": 6}},
+            {"type": "conversation_initiation_metadata", "conversation_initiation_metadata_event": {
+                "user_input_audio_format": "pcm_24000", "agent_output_audio_format": "pcm_24000"}},
+            {"type": "user_transcript", "user_transcription_event": {"user_transcript": "Wie lange?"}},
+            {"type": "audio", "audio_event": {"audio_base_64": "YWI="}},
+            {"type": "agent_response", "agent_response_event": {"agent_response": "Noch eine Minute."}},
+            {"type": "audio", "audio_event": {"audio_base_64": "Y2Q="}},
+            {"type": "agent_response_complete"},
+        ])
+        request = Mock(return_value=json.dumps({"signed_url": self.signed_url}).encode())
+        connect = Mock(return_value=connection)
+        question = b"ab" * 2400
+
+        answer = request_agent_answer("test_key", "agent_example", question, "remaining_seconds: 60",
+                                     lambda: True, request=request, connect=connect)
+
+        http = request.call_args.args[0]
+        self.assertEqual(http.full_url, "https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=agent_example")
+        self.assertEqual(http.get_header("Xi-api-key"), "test_key")
+        self.assertEqual(connect.call_args.args[:2], (self.signed_url, None))
+        self.assertEqual(connection.sent[:3], [
+            {"type": "conversation_initiation_client_data"}, {"type": "pong", "event_id": 6},
+            {"type": "contextual_update", "text": "remaining_seconds: 60"},
+        ])
+        sent = b"".join(base64.b64decode(event["user_audio_chunk"]) for event in connection.sent[3:])
+        self.assertEqual(sent, question + bytes(48000))
+        self.assertEqual(answer, VoiceAnswer(b"abcd", "Wie lange?", "Noch eine Minute."))
+
+    def test_rejects_signed_urls_outside_elevenlabs_before_opening_a_socket(self):
+        connect = Mock()
+        with self.assertRaisesRegex(RuntimeError, "Invalid ElevenLabs signed conversation URL"):
+            request_agent_answer("test_key", "agent_example", b"ab", "context", lambda: True,
+                                 request=lambda *_: b'{"signed_url":"wss://other.invalid/?token=x"}',
+                                 connect=connect)
+        connect.assert_not_called()
+
+    def test_refuses_a_mismatched_format_before_sending_question_audio(self):
+        connection = Connection([
+            {"type": "conversation_initiation_metadata", "conversation_initiation_metadata_event": {
+                "user_input_audio_format": "pcm_16000", "agent_output_audio_format": "pcm_24000"}},
+        ])
+        with self.assertRaisesRegex(RuntimeError, "PCM 24 kHz"):
+            request_agent_answer("test_key", "agent_example", b"ab", "context", lambda: True,
+                                 request=lambda *_: json.dumps({"signed_url": self.signed_url}).encode(),
+                                 connect=lambda *_: connection)
+        self.assertEqual(connection.sent, [{"type": "conversation_initiation_client_data"}])
 
 
 class VoicePlaybackTest(unittest.TestCase):

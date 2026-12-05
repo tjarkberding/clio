@@ -233,10 +233,11 @@ rm vosk-model-small-en-us-0.15.zip
 
 Modell und Pakete liegen auf unserem Pi schon (05.12.2026). Damit hört `scripts/clio.sh start` zu und meldet `Clio hört auf „Hey Clio“.`; `CLIO_WAKE_WORD=0` davor schaltet es ab. Ohne API-Key passiert nach dem Weckwort nichts, außer dass `scripts/clio.sh logs` `Clio heard “Hey Clio”.` zeigt.
 
-Für Antworten fehlt noch die Anbindung von ElevenLabs. Den API-Key (Zugriff auf die Realtime API) selbst eintragen, er gehört nicht ins Repo:
+Für Antworten die ID eines ElevenAgents-Agenten und einen API-Key mit ElevenAgents-Zugriff hinterlegen. Der Agent braucht signierte URLs, kein erstes gesprochenes Wort, PCM mit 24 kHz für Ein- und Ausgabe sowie die Ereignisse `audio`, `user_transcript`, `agent_response` und `agent_response_complete`. Der Key gehört nicht ins Repo.
 
 ```bash
 mkdir -p ~/.config/clio
+printf '%s\n' 'agent_DEINE_ID' > ~/.config/clio/elevenlabs-agent-id
 (umask 077; read -rsp 'ElevenLabs API key: ' key; printf '%s\n' "$key" > ~/.config/clio/elevenlabs-key)
 ```
 

@@ -42,17 +42,19 @@ During a focus block, Clio speaks once per distraction when it reaches the secon
 
 ## Ask Clio with "Hey Clio"
 
-Clio listens all the time through the microphone of the speaker, for us the Bluetooth speaker from the [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio). Answers are not connected yet: until an ElevenLabs API key is set up, hearing the wake word only writes `Clio heard “Hey Clio”.` to the log. With a key, say **"Hey Clio"** and ask your question, in one breath or after a short pause. The wake word is recognised on the Pi with [Vosk](https://alphacephei.com/vosk/); audio leaves the device only after it ([ADR 0007](docs/adr/0007-ton-verlaesst-den-pi-erst-nach-dem-weckwort.md)). The question ends at the first pause, after 15 seconds at most. Clio then plays its kitten meow and the reply.
+Clio listens through the microphone of the Bluetooth speaker. Say **"Hey Clio"** and ask a question in one breath or after a short pause. The Pi recognizes the wake word locally with Vosk and sends the recorded question after it. Clio stops recording at the first pause or after 15 seconds, then plays its kitten meow and the reply. Before a key is set up, the wake word only appears in the log. [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio) · [ADR 0007](docs/adr/0007-ton-verlaesst-den-pi-erst-nach-dem-weckwort.md)
 
 While Clio plays a reminder or an answer, the microphone is closed. This lets a Bluetooth speaker leave its phone-call mode, so playback starts `CLIO_SPEAKER_SWITCH_SECONDS` (default 2.5) after the microphone closes. In the Companion tab, activate Clio and turn off Silent mode; otherwise the microphone stays closed. The tab shows the current voice status, also available as `voice.question` in `GET /api/state` (`wakeOnly` while no key is set up).
 
-On the Pi without Docker, `scripts/clio.sh start` turns listening on when the Vosk model is in `models/`. The ElevenLabs API key goes into `~/.config/clio/elevenlabs-key`; see the [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio). With Docker, for a speaker and microphone exposed as ALSA devices, put the model into `models/` and the key into `.env.elevenlabs-key`, readable by the container user, then add the overrides:
+On the Pi, `scripts/clio.sh start` turns listening on when the Vosk model is in `models/`. Set `CLIO_ELEVENLABS_AGENT_ID` or save it in `~/.config/clio/elevenlabs-agent-id`. Keep the API key with ElevenAgents access in `~/.config/clio/elevenlabs-key`. With Docker, set `CLIO_ELEVENLABS_AGENT_ID` in `.env`, put the model into `models/`, and save the key in `.env.elevenlabs-key` where the container user can read it. Then add the voice and speaker overrides.
 
 ```sh
 docker compose -f compose.yaml -f compose.speaker.yaml -f compose.voice.yaml up --build -d
 ```
 
-Eleven Realtime v1 Mini generates the reply. The default voice is Peanut, the same character voice used for the reminders. Set `CLIO_ELEVENLABS_VOICE_ID` to select another ElevenLabs voice from your account. The request sends the question audio and a snapshot of the active timer and real focus totals. When ElevenLabs returns transcripts, Clio can include the last exchange for follow-up questions within two minutes. Camera images stay on the Pi. Internet access is required for questions. The saved reminders play offline.
+ElevenAgents supplies the language model, persona, and voice configured on the chosen agent. Set the agent to accept signed URLs, leave the first message empty, use PCM 24 kHz for both input and output, and enable the `audio`, `user_transcript`, `agent_response`, and `agent_response_complete` events. With only a Realtime API key configured, the existing Eleven Realtime v1 Mini path still works and accepts `CLIO_ELEVENLABS_VOICE_ID`.
+
+Each question includes the current timer and real focus totals. Clio can include the last exchange on a follow-up within two minutes. Camera images stay on the Pi. Questions need internet access. Saved reminders play offline.
 
 ## Connect the Raspberry Pi Companion
 
