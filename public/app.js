@@ -38,6 +38,7 @@ const voiceAudio = find('#voice-audio');
 const questionMessages = {
   starting: 'Starting voice questions…',
   ready: 'Say “Hey Clio” to ask a question.',
+  wakeOnly: 'Clio is listening for “Hey Clio”. Answers are not set up yet.',
   listening: 'Clio is listening…',
   thinking: 'Clio is thinking…',
   speaking: 'Clio is answering through its speaker.',

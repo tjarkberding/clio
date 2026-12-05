@@ -46,7 +46,7 @@ Clio listens all the time through the microphone of the speaker, for us the Blue
 
 While Clio plays a reminder or an answer, the microphone is closed. This lets a Bluetooth speaker leave its phone-call mode, so playback starts `CLIO_SPEAKER_SWITCH_SECONDS` (default 2.5) after the microphone closes. In the Companion tab, activate Clio and turn off Silent mode; otherwise the microphone stays closed. The tab shows the current voice status, also available as `voice.question` in `GET /api/state`.
 
-On the Pi without Docker, `scripts/clio.sh start` turns listening on when an ElevenLabs API key is in `~/.config/clio/elevenlabs-key`; see the [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio). With Docker, for a speaker and microphone exposed as ALSA devices, put the model into `models/` and the key into `.env.elevenlabs-key`, readable by the container user, then add the overrides:
+On the Pi without Docker, `scripts/clio.sh start` turns listening on when the Vosk model is in `models/`. Without an ElevenLabs API key in `~/.config/clio/elevenlabs-key`, Clio only logs that it heard the wake word; see the [Pi setup](docs/pi-einrichtung.md#fragen-mit-hey-clio). With Docker, for a speaker and microphone exposed as ALSA devices, put the model into `models/` and the key into `.env.elevenlabs-key`, readable by the container user, then add the overrides:
 
 ```sh
 docker compose -f compose.yaml -f compose.speaker.yaml -f compose.voice.yaml up --build -d

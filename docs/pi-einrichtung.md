@@ -231,7 +231,9 @@ python3 -m zipfile -e vosk-model-small-en-us-0.15.zip .
 rm vosk-model-small-en-us-0.15.zip
 ```
 
-Den ElevenLabs-API-Key (Zugriff auf die Realtime API) selbst eintragen, er gehört nicht ins Repo:
+Damit hört `scripts/clio.sh start` zu und meldet `Clio hört auf „Hey Clio“.`; `CLIO_WAKE_WORD=0` davor schaltet es ab. Ohne API-Key passiert nach dem Weckwort nichts, außer dass `scripts/clio.sh logs` `Clio heard “Hey Clio”.` zeigt.
+
+Für Antworten fehlt noch die Anbindung von ElevenLabs. Den API-Key (Zugriff auf die Realtime API) selbst eintragen, er gehört nicht ins Repo:
 
 ```bash
 mkdir -p ~/.config/clio
@@ -239,7 +241,7 @@ mkdir -p ~/.config/clio
 ' "$key" > ~/.config/clio/elevenlabs-key)
 ```
 
-Danach hört `scripts/clio.sh start` zu und meldet `Clio hört auf „Hey Clio“.`; `CLIO_WAKE_WORD=0` davor schaltet es ab. Alle im Team nutzen denselben Benutzer, also auch denselben Key.
+Danach Clio neu starten. Alle im Team nutzen denselben Benutzer, also auch denselben Key.
 
 Solange das Mikrofon offen ist, läuft die Bose im Telefonmodus (mSBC, mono). Vor einer Ansage oder Antwort schließt Clio es und wartet 2,5 s: Am 05.12.2026 war die Box 2 s nach dem Schließen wieder im normalen Wiedergabemodus, und nach dem Öffnen kam nach 0,85 s Signal.
 

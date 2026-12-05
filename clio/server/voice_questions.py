@@ -1,6 +1,7 @@
 """Gesprochene Fragen: auf „Hey Clio“ warten, an ElevenLabs schicken, Antwort abspielen."""
 
 import json
+import os
 import re
 import sys
 import threading
@@ -98,6 +99,8 @@ def answer_question(dashboard, question: bytes, ask, previous, allowed) -> Previ
 class VoiceQuestions:
     """Hört in einem eigenen Thread zu, bis close().
 
+    Ohne Datei mit API-Key folgt auf das Weckwort nichts außer einer Zeile im Log.
+
     Das Mikrofon ist zu, solange der Lautsprecher spielt: Ein Bluetooth-Lautsprecher
     schaltet dann vom Telefon- in den normalen Wiedergabemodus.
     """
@@ -125,9 +128,11 @@ class VoiceQuestions:
     def _run(self, config: VoiceConfig) -> None:
         try:
             self._dashboard.set_voice_question_status("starting")
-            key = read_api_key(config.api_key_file)
+            key = None
+            if os.path.exists(config.api_key_file):
+                key = read_api_key(config.api_key_file)
+                import websockets  # noqa: F401  fehlt es, gleich "unavailable" melden
             import vosk
-            import websockets  # noqa: F401  fehlt es, gleich "unavailable" melden
 
             vosk.SetLogLevel(-1)
             model = vosk.Model(config.model)
@@ -145,14 +150,17 @@ class VoiceQuestions:
 
         previous = None
         failing = False
-        self._dashboard.set_voice_question_status("ready")
+        idle = "ready" if key else "wakeOnly"
+        self._dashboard.set_voice_question_status(idle)
         while self._running():
             if not self._dashboard.may_listen():
                 self._stopping.wait(0.1)
                 continue
             try:
-                question = self._hear(config.microphone, wake_recognizer,
-                                      lambda: vosk.KaldiRecognizer(model, SAMPLE_RATE))
+                speech_recognizer = None
+                if key:
+                    speech_recognizer = lambda: vosk.KaldiRecognizer(model, SAMPLE_RATE)
+                question = self._hear(config.microphone, wake_recognizer, speech_recognizer)
             except Exception as error:
                 # Etwa ein ausgeschalteter Lautsprecher: später erneut versuchen.
                 if not failing:
@@ -162,18 +170,24 @@ class VoiceQuestions:
                 continue
             if failing:
                 failing = False
-                self._dashboard.set_voice_question_status("ready")
+                self._dashboard.set_voice_question_status(idle)
             if question is not None:
                 previous = answer_question(self._dashboard, question, ask, previous,
                                            self._allowed)
 
     def _hear(self, microphone, wake_recognizer, speech_recognizer) -> bytes | None:
-        """Eine Aufnahme lang. None: kein Weckwort; sonst die Frage, auch eine leere."""
+        """Eine Aufnahme lang. Liefert die Frage nach dem Weckwort, auch eine leere.
+
+        None ohne Weckwort und ohne speech_recognizer, also wenn niemand antworten kann.
+        """
         recorder = Recorder(microphone)
         self._dashboard.set_microphone_open(True)
         try:
             tail = wait_for_wake_word(recorder.read, wake_recognizer(), self._listening)
-            if tail is None or not self._dashboard.begin_voice_question():
+            if tail is None:
+                return None
+            print("Clio heard “Hey Clio”.", flush=True)
+            if not speech_recognizer or not self._dashboard.begin_voice_question():
                 return None
             try:
                 return record_question(recorder.read, speech_recognizer(), self._allowed, tail)

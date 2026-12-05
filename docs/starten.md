@@ -10,7 +10,7 @@ So startest du den Companion samt Dashboard auf dem Pi. Alle Befehle laufen in P
 - Tailscale läuft auf dem Laptop. Ohne Tailscale: [LAN-Kabel](pi-zugang.md#ohne-tailscale-lan-kabel), dann `clio@clio.local` statt der Adresse.
 - Im Team absprechen: Die Kamera kann nur ein Programm gleichzeitig verwenden.
 - Bluetooth-Lautsprecher einschalten, am Strom lassen und [verbinden](pi-einrichtung.md#ansage-über-bluetooth).
-- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio): einmal Modell und API-Key einrichten. Clio hört dann dauerhaft zu.
+- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio): einmal Vosk und das Modell einrichten. Clio hört dann dauerhaft zu.
 
 ## 1. Starten
 

@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from clio.server.listening import record_question, wait_for_wake_word
 from clio.server.realtime_voice import VoiceAnswer, request_voice_answer
 from clio.server.voice_playback import VoicePlayback
-from clio.server.voice_questions import answer_question, read_api_key
+from clio.server.voice_questions import VoiceQuestions, answer_question, read_api_key
 
 SECOND = 48000  # Bytes je Sekunde Ton
 
@@ -199,6 +199,21 @@ class VoicePlaybackTest(unittest.TestCase):
         self.playback.speak_answer(b"ab" * 4)
 
         self.assertEqual(played, [([str(self.directory / "meow.wav"), "-"], 24000, b"ab" * 4)])
+
+
+class WakeOnlyTest(unittest.TestCase):
+    @patch("clio.server.voice_questions.wait_for_wake_word", return_value=b"")
+    @patch("clio.server.voice_questions.Recorder")
+    def test_without_elevenlabs_the_wake_word_starts_nothing(self, recorder, _):
+        questions = VoiceQuestions.__new__(VoiceQuestions)  # ohne eigenen Thread
+        questions._dashboard = Mock()
+        questions._stopping = Mock()
+
+        with patch("builtins.print"):
+            self.assertIsNone(questions._hear("default", Mock(), None))
+
+        questions._dashboard.begin_voice_question.assert_not_called()
+        recorder.return_value.close.assert_called_once()
 
 
 class AnswerTest(unittest.TestCase):
