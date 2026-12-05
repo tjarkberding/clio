@@ -53,7 +53,7 @@ Starten:
 .venv/bin/python -m clio.pose
 ```
 
-Etwa jede Sekunde erscheinen Bildrate, Rechenzeit der Erkennung sowie Nase, Ohren und Schultern. Beim Beenden folgt die mittlere Bildrate. Die Kamera liefert höchstens 15 Bilder pro Sekunde.
+Etwa jede Sekunde erscheinen Bildrate, Rechenzeit der Erkennung sowie Nase, Ohren und Schultern. Beim Beenden folgt die mittlere Bildrate. Die Zeile `anwesend` gilt für das letzte Bild: ja, wenn Nase oder eine Schulter sichtbar ist. Die Kamera liefert höchstens 15 Bilder pro Sekunde.
 
 Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2): im Mittel 14,9 Bilder/s, Erkennung meist 27 bis 30 ms je Bild.
 
