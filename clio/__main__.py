@@ -12,7 +12,7 @@ import mediapipe as mp
 from clio import face, pose
 from clio.camera import open_camera
 from clio.companion import Companion
-from clio.eyes import ConsoleEyes
+from clio.console_companion_eyes import ConsoleCompanionEyes
 from clio.presence import is_present
 
 REPORT_SECONDS = 1.0
@@ -22,18 +22,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Companion im Live-Bild")
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
     seconds = parser.parse_args().seconds
-    with face.create_landmarker() as faces, pose.create_landmarker() as poses:
+    with face.create_landmarker() as face_model, pose.create_landmarker() as pose_model:
         with open_camera() as camera:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
-            run(camera, faces, poses, seconds)
+            run(camera, face_model, pose_model, seconds)
 
 
-def run(camera, faces, poses, seconds: float | None) -> None:
+def run(camera, face_model, pose_model, seconds: float | None) -> None:
     """Ein Lernblock ab dem ersten Bild."""
     pixels = camera.read()
     start = last_report = now = time.monotonic()
-    companion = Companion(start, ConsoleEyes())
+    companion = Companion(start, ConsoleCompanionEyes())
     timestamp_ms = -1
     frames = 0
     try:
@@ -41,8 +41,8 @@ def run(camera, faces, poses, seconds: float | None) -> None:
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
             # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
             timestamp_ms = max(timestamp_ms + 1, int((now - start) * 1000))
-            present = is_present(poses.detect_for_video(image, timestamp_ms).pose_landmarks)
-            yaw = face.head_yaw(faces.detect_for_video(image, timestamp_ms))
+            present = is_present(pose_model.detect_for_video(image, timestamp_ms).pose_landmarks)
+            yaw = face.head_yaw(face_model.detect_for_video(image, timestamp_ms))
             status = companion.frame(now, present, yaw)
             frames += 1
             if now - last_report >= REPORT_SECONDS:

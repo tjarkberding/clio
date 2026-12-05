@@ -9,13 +9,13 @@ from .observation import Observation
 
 
 class Companion:
-    """Ein Lernblock ab start.
+    """Der Companion während eines Lernblocks ab start.
 
-    eyes bietet show(escalation_level) und wird nach jedem Bild aufgerufen.
+    companion_eyes bietet update(escalation_level) und wird nach jedem Bild aufgerufen.
     """
 
-    def __init__(self, start: float, eyes, settings: Settings = Settings()):
-        self._eyes = eyes
+    def __init__(self, start: float, companion_eyes, settings: Settings = Settings()):
+        self._companion_eyes = companion_eyes
         self._learning = Learning(start, settings)
         self._smoother = YawSmoother()
 
@@ -28,11 +28,11 @@ class Companion:
                 head_yaw_degrees=self._smoother.add(now, head_yaw_degrees),
             )
         )
-        self._eyes.show(status.escalation_level)
+        self._companion_eyes.update(status.escalation_level)
         return status
 
     def finish(self, now: float) -> Status:
         """Beendet den Lernblock; die Companion-Augen werden wieder ruhig."""
         status = self._learning.finish(now)
-        self._eyes.show(status.escalation_level)
+        self._companion_eyes.update(status.escalation_level)
         return status
