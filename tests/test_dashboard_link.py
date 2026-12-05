@@ -9,7 +9,7 @@ from clio.learning import Reason, Settings
 
 
 class DashboardLinkTest(unittest.TestCase):
-    def test_idle_eyes_wake_for_a_face_and_never_escalate(self):
+    def test_idle_eyes_boot_then_stay_chill_and_never_escalate(self):
         eyes = Mock()
         reports = []
 
@@ -22,25 +22,25 @@ class DashboardLinkTest(unittest.TestCase):
         with patch("clio.dashboard_link.urlopen", side_effect=exchange):
             link = DashboardLink("http://dashboard", eyes, Settings(working_direction_degrees=0))
             link.frame(0, False, None, None, None)
-            eyes.show_phase.assert_called_with(EyePhase.CHILL)
+            eyes.show_phase.assert_called_with(EyePhase.BOOTING)
             link.frame(0.5, False, 0, None, None, (0.25, 0.0))
-            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, (0.25, 0.0))
+            eyes.show_phase.assert_called_with(EyePhase.BOOTING)
             self.assertTrue(reports[-1]["present"])
 
             for step in range(10, 300):
                 link.frame(step / 10, True, 50, None, None)
-            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
-            self.assertEqual(reports[-1]["eyePhase"], "attentive")
+            eyes.show_phase.assert_called_with(EyePhase.CHILL)
+            self.assertEqual(reports[-1]["eyePhase"], "chill")
             self.assertEqual(reports[-1]["escalationLevel"], 0)
             self.assertIsNone(reports[-1]["learning"])
 
             link.frame(30, False, None, None, None)
             eyes.show_phase.assert_called_with(EyePhase.CHILL)
 
-    def test_draws_calm_eyes_before_the_first_focus_block(self):
+    def test_displays_remain_black_before_the_first_camera_frame(self):
         eyes = Mock()
         DashboardLink("http://dashboard", eyes)
-        eyes.show_phase.assert_called_once_with(EyePhase.CHILL)
+        eyes.show_phase.assert_called_once_with(None)
 
     def test_reads_face_art_from_dashboard_while_idle(self):
         eyes = Mock()
@@ -75,9 +75,9 @@ class DashboardLinkTest(unittest.TestCase):
                 present = now < 2
                 link.frame(now, present, None, None, None, (0.25, -0.5) if present else None)
             provisional = reports[-1]
-            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            eyes.show_phase.assert_called_with(EyePhase.DESK_AWAY)
             link.frame(12, False, None, None, None)
-            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            eyes.show_phase.assert_called_with(EyePhase.DESK_ANGRY)
 
         self.assertEqual((reports[0]["x"], reports[0]["y"]), (0.25, -0.5))
         self.assertIsNone(reports[0]["learning"])
@@ -87,19 +87,66 @@ class DashboardLinkTest(unittest.TestCase):
         self.assertEqual(reports[-1]["reason"], "absent")
         self.assertEqual(reports[-1]["escalationLevel"], 1)
 
-    def test_phone_makes_the_eyes_angry_only_at_the_first_escalation_level(self):
+    def test_leaving_desk_switches_eyes_at_two_and_ten_seconds(self):
+        settings = Settings(working_direction_degrees=0, tolerance=5, escalation=(5, 10, 20))
+        with Dashboard(settings=settings) as dashboard:
+            link, eyes = dashboard.link, dashboard.eyes
+            link.frame(0, True, 0, None, None)
+            link.frame(1, False, None, None, None)
+            link.frame(2.99, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            link.frame(3, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.DESK_AWAY)
+
+            link.frame(10.99, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.DESK_AWAY)
+            self.assertEqual(dashboard.reports[-1]["eyePhase"], "desk_away")
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 1)
+            link.frame(11, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.DESK_ANGRY)
+            link.frame(11.5, False, None, None, None)
+            self.assertEqual(dashboard.reports[-1]["eyePhase"], "desk_angry")
+
+            link.frame(12, True, 0, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.SATISFIED)
+            link.frame(14, True, 0, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+
+    def test_visible_face_resets_the_desk_absence_timer(self):
+        with Dashboard() as dashboard:
+            link, eyes = dashboard.link, dashboard.eyes
+            link.frame(0, True, 0, None, None)
+            link.frame(1, False, None, None, None)
+            link.frame(3, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.DESK_AWAY)
+            link.frame(3.5, False, 0, None, None, position=(0.2, 0.1))
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            link.frame(4, False, None, None, None)
+            link.frame(5.5, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            link.frame(6, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.DESK_AWAY)
+
+    def test_phone_triggers_angry_eyes_after_two_seconds_before_the_learning_escalation(self):
         with Dashboard(followFace=True) as dashboard:
             link, eyes = dashboard.link, dashboard.eyes
             link.frame(0, True, 0, None, None, (0.4, -0.5))
             eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, (0.4, -0.5))
-            dashboard.play(0.5, 10, phone_visible=True)
+            dashboard.play(0.5, 2.4, phone_visible=True)
             eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
             self.assertEqual(dashboard.reports[-1]["escalationLevel"], 0)
             self.assertIsNone(dashboard.reports[-1]["reason"])
             eyes.report_level.assert_called_with(0)
 
-            dashboard.play(10, 11, phone_visible=True)
+            link.frame(2.5, True, 0, None, None, phone_visible=True)
             eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            self.assertEqual(dashboard.reports[-1]["eyePhase"], "angry")
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 0)
+            eyes.report_level.assert_called_with(0)
+
+            link.frame(2.6, True, 50, None, None, phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY_AWAY)
+            dashboard.play(2.7, 11, phone_visible=True)
             self.assertEqual(dashboard.reports[-1]["escalationLevel"], 1)
             self.assertEqual(dashboard.reports[-1]["reason"], "phone")
             eyes.report_level.assert_called_with(1)
@@ -114,15 +161,30 @@ class DashboardLinkTest(unittest.TestCase):
             dashboard.play(45.1, 46, yaw=50)
             dashboard.eyes.report_level.assert_called_with(0)
 
+    def test_phone_timing_resets_on_a_negative_frame_and_waits_for_a_new_positive_sample(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 0.5)
+            dashboard.link.frame(1, True, 0, None, None, phone_visible=True)
+            dashboard.link.frame(2, True, 0, None, None, phone_visible=False)
+            dashboard.link.frame(3, True, 0, None, None, phone_visible=True)
+            dashboard.link.frame(5, True, 0, None, None)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            dashboard.link.frame(5.1, True, 0, None, None, phone_visible=True)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            dashboard.link.frame(5.3, True, 0, None, None, phone_visible=False)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.SATISFIED)
+
     def test_refocusing_shows_green_briefly_then_returns_to_neutral(self):
         with Dashboard() as dashboard:
             dashboard.play(0, 3)
-            dashboard.play(3.1, 15, yaw=50)
-            dashboard.eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            dashboard.play(3.1, 13, yaw=50)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.AWAY, None)
+            dashboard.play(13.1, 15, yaw=50)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.ANGRY_AWAY)
 
             dashboard.play(15.1, 16)
-            dashboard.eyes.show_phase.assert_called_with(EyePhase.CHILL)
-            self.assertEqual(dashboard.reports[-1]["eyePhase"], "chill")
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.SATISFIED)
+            self.assertEqual(dashboard.reports[-1]["eyePhase"], "satisfied")
 
             dashboard.play(16.1, 18)
             dashboard.eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
@@ -171,6 +233,8 @@ class DashboardLinkTest(unittest.TestCase):
             self.assertEqual(started, 0)
             self.assertEqual([entry.reason for entry in timeline], [Reason.ABSENT])
             self.assertAlmostEqual(status.learning_time, 3, delta=1)
+            dashboard.eyes.show_phase.assert_any_call(EyePhase.COMPLETE)
+            dashboard.eyes.close.assert_called_once()
 
 
 class Dashboard:
