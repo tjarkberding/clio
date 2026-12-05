@@ -1,7 +1,7 @@
 import unittest
 
 from clio.companion_eyes import SIZE, CompanionEyes
-from tests.frames import shown_frame
+from tests.frames import shown_frames
 
 BLACK = b"\0\0\0"
 
@@ -20,7 +20,7 @@ def eye_top(frame, x):
 
 
 def lit_columns(frame):
-    """Die Spaltenbereiche mit Leuchten, je Auge einer, als (erste, letzte)."""
+    """Die zusammenhängenden Spaltenbereiche mit Leuchten als (erste, letzte)."""
     width, height = SIZE
     lit = [any(is_lit(frame, x, y) for y in range(height)) for x in range(width)]
     starts = [x for x in range(width) if lit[x] and (x == 0 or not lit[x - 1])]
@@ -28,43 +28,49 @@ def lit_columns(frame):
     return list(zip(starts, ends))
 
 
-class CompanionEyesTest(unittest.TestCase):
-    def test_shows_two_calm_companion_eyes_without_escalation(self):
-        frame = shown_frame(0)
+def eye_edges(frame):
+    """Oberkante nahe dem linken und nahe dem rechten Rand des einen Auges."""
+    [(first, last)] = lit_columns(frame)
+    return eye_top(frame, first + 16), eye_top(frame, last - 16)
 
-        self.assertEqual(len(frame), 160 * 128 * 3)
-        eyes = lit_columns(frame)
-        self.assertEqual(len(eyes), 2)
-        for first, last in eyes:
+
+class CompanionEyesTest(unittest.TestCase):
+    def test_shows_one_large_calm_eye_per_display_without_escalation(self):
+        for frame in shown_frames(0):
+            self.assertEqual(len(frame), 160 * 128 * 3)
+            [(first, last)] = lit_columns(frame)
+            self.assertGreater(last - first, 80)
+            left_top, right_top = eye_edges(frame)
             # Ruhig: beide Seiten eines Auges sind oben gleich hoch.
-            self.assertAlmostEqual(eye_top(frame, first + 8), eye_top(frame, last - 8), delta=1)
+            self.assertAlmostEqual(left_top, right_top, delta=1)
 
     def test_shows_angry_companion_eyes_from_the_first_escalation_level(self):
-        calm = shown_frame(0)
+        calm = shown_frames(0)
         for level in (1, 2, 3):
-            frame = shown_frame(level)
+            left, right = shown_frames(level)
 
-            self.assertNotEqual(frame, calm)
-            (left_first, left_last), (right_first, right_last) = lit_columns(frame)
-            # Böse: Die Lider fallen zur Mitte hin ab.
-            self.assertGreater(eye_top(frame, left_last - 8), eye_top(frame, left_first + 8) + 10)
-            self.assertGreater(eye_top(frame, right_first + 8), eye_top(frame, right_last - 8) + 10)
+            self.assertNotEqual((left, right), calm)
+            # Böse: Die Lider fallen zur Mitte zwischen den Displays hin ab.
+            outer, inner = eye_edges(left)
+            self.assertGreater(inner, outer + 20)
+            inner, outer = eye_edges(right)
+            self.assertGreater(inner, outer + 20)
 
     def test_return_shows_calm_companion_eyes_again(self):
-        frames = []
-        companion_eyes = CompanionEyes(frames.append)
+        shown = []
+        companion_eyes = CompanionEyes(lambda *frames: shown.append(frames))
         for level in (0, 1, 0):
             companion_eyes.update(level)
 
-        self.assertEqual(frames, [shown_frame(0), shown_frame(1), shown_frame(0)])
+        self.assertEqual(shown, [shown_frames(0), shown_frames(1), shown_frames(0)])
 
     def test_redraws_only_when_the_mood_changes(self):
-        frames = []
-        companion_eyes = CompanionEyes(frames.append)
+        shown = []
+        companion_eyes = CompanionEyes(lambda *frames: shown.append(frames))
         for level in (0, 0, 1, 2, 3, 3, 0):
             companion_eyes.update(level)
 
-        self.assertEqual(len(frames), 3)
+        self.assertEqual(len(shown), 3)
 
 
 if __name__ == "__main__":

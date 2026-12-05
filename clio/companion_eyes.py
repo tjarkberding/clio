@@ -1,10 +1,10 @@
-"""Die Companion-Augen als Bild. Läuft ohne Display und Pi."""
+"""Die Companion-Augen als Bilder, ein Auge je Display. Läuft ohne Display und Pi."""
 
 from collections.abc import Callable
 from enum import Enum
 from functools import cache
 
-SIZE = (160, 128)  # Breite, Höhe: das 1,8"-Display quer
+SIZE = (160, 128)  # Breite, Höhe eines 1,8"-Displays quer
 
 
 class Mood(Enum):
@@ -15,50 +15,51 @@ class Mood(Enum):
 
 
 _BACKGROUND = bytes((0, 0, 0))
-_CENTERS = (44, 116)  # x je Auge, links zuerst
+_CENTER_X = 80
 _CENTER_Y = 64
-_HALF_WIDTH = 24
-_HALF_HEIGHT = 34
-_CORNER = 14  # Radius der runden Ecken
+_HALF_WIDTH = 56
+_HALF_HEIGHT = 50
+_CORNER = 30  # Radius der runden Ecken
 # Böses Lid: Höhe in der Augenmitte (relativ zur Mitte) und Gefälle zur Nase hin.
-_LID_Y = -8
-_LID_SLOPE = 0.8
+_LID_Y = -10
+_LID_SLOPE = 0.6
 
 
 class CompanionEyes:
-    """Zeigt die Companion-Augen über show, das ein RGB-Bild der Größe SIZE nimmt.
+    """Zeigt die Companion-Augen über show, das je ein RGB-Bild der Größe SIZE
+    für das linke und das rechte Display nimmt (von vorn gesehen).
 
     Ab der ersten Eskalationsstufe sind sie böse, sonst ruhig. Neu gezeichnet
     wird nur, wenn sich der Ausdruck ändert.
     """
 
-    def __init__(self, show: Callable[[bytes], None]):
+    def __init__(self, show: Callable[[bytes, bytes], None]):
         self._show = show
         self._mood: Mood | None = None  # noch nichts gezeigt
 
     def update(self, escalation_level: int) -> None:
         mood = Mood.ANGRY if escalation_level > 0 else Mood.CALM
         if mood is not self._mood:
-            self._show(_render(mood))
+            # Die Nase liegt zwischen den Displays: rechts vom linken, links vom rechten.
+            self._show(_render(mood, towards_nose=1), _render(mood, towards_nose=-1))
             self._mood = mood
 
 
 @cache
-def _render(mood: Mood) -> bytes:
+def _render(mood: Mood, towards_nose: int) -> bytes:
     width, height = SIZE
     color = bytes(mood.value)
     return b"".join(
-        color if _is_lit(x, y, mood) else _BACKGROUND for y in range(height) for x in range(width)
+        color if _is_lit(x - _CENTER_X, y - _CENTER_Y, mood, towards_nose) else _BACKGROUND
+        for y in range(height)
+        for x in range(width)
     )
 
 
-def _is_lit(x: int, y: int, mood: Mood) -> bool:
-    dy = y - _CENTER_Y
-    for center, towards_nose in zip(_CENTERS, (1, -1)):
-        dx = x - center
-        if _in_rounded_rect(dx, dy):
-            return mood is not Mood.ANGRY or dy >= _LID_Y + _LID_SLOPE * towards_nose * dx
-    return False
+def _is_lit(dx: int, dy: int, mood: Mood, towards_nose: int) -> bool:
+    if not _in_rounded_rect(dx, dy):
+        return False
+    return mood is not Mood.ANGRY or dy >= _LID_Y + _LID_SLOPE * towards_nose * dx
 
 
 def _in_rounded_rect(dx: int, dy: int) -> bool:

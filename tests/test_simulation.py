@@ -2,7 +2,7 @@ import unittest
 
 from clio.companion_eyes import CompanionEyes
 from clio.simulation import run_simulation
-from tests.frames import shown_frame
+from tests.frames import shown_frames
 
 
 START = 1000.0  # beliebiger Anfang einer monotonen Uhr
@@ -24,13 +24,13 @@ class SimulationTest(unittest.TestCase):
         fake_time = FakeTime()
         shown = []
         companion_eyes = CompanionEyes(
-            lambda frame: shown.append((fake_time.now - START, frame))
+            lambda *frames: shown.append((fake_time.now - START, frames))
         )
 
         run_simulation(companion_eyes, clock=fake_time.clock, sleep=fake_time.sleep)
 
         self.assertEqual(
-            [frame for _, frame in shown], [shown_frame(0), shown_frame(1), shown_frame(0)]
+            [frames for _, frames in shown], [shown_frames(0), shown_frames(1), shown_frames(0)]
         )
         # Ablenkung ab Sekunde 5, böse nach 10 s Toleranzschwelle, Rückkehr bei Sekunde 20.
         for (shown_at, _), expected in zip(shown, (0, 15, 20)):
