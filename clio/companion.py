@@ -33,6 +33,9 @@ class Companion:
         """Nimmt einen Befehl von Button oder Dashboard."""
         return self._show(self._unit.command(command, now))
 
+    def status(self, now: float) -> UnitStatus:
+        return self._unit.status(now)
+
     def timeline(self, now: float) -> list[Distraction]:
         return self._unit.timeline(now)
 

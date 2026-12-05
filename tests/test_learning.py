@@ -168,6 +168,10 @@ class EscalationTest(unittest.TestCase):
             {"working_direction_degrees": math.nan},
             {"working_direction_duration": 0},
             {"working_direction_duration": math.nan},
+            {"working_direction_duration": math.inf},
+            {"block_duration": 0},
+            {"block_duration": math.inf},
+            {"pause_duration": -1},
         ):
             with self.subTest(settings), self.assertRaises(ValueError):
                 Settings(**settings)

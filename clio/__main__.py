@@ -45,7 +45,8 @@ def main() -> None:
     with face.create_landmarker() as face_model, pose.create_landmarker() as pose_model:
         with open_display() as show, open_camera() as camera:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
-            print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
+            if settings.working_direction_degrees is None:
+                print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
             companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show))
             companion = Companion(companion_eyes, settings, args.closed_score, args.max_lowered)
             run(camera, face_model, pose_model, companion, args.seconds)

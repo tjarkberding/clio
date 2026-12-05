@@ -71,7 +71,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 - Nach dem Start wechseln Lernblock (25 min) und Pause (5 min), bis das Ende kommt. Start während einer Lerneinheit und Ende ohne eine werden ignoriert. Ein neuer Start beginnt bei null.
 - Mit dem Lernblock endet auch die laufende Unterbrechung; unter der Toleranzschwelle zählt sie nicht.
 - Zeitleiste: je Ablenkung (auch Abwesenheit) Beginn, Ende und Anlass. Wechselte der Anlass, steht dort der, der am längsten gemeldet wurde. Bei einer laufenden ist das Ende noch offen.
-- Demo-Modus (`--demo`): Lernblock 2 min, Pause 30 s, Toleranzschwelle 5 s, Leiter bei 5, 10 und 20 s (Startwerte, noch nicht geprobt). Einzelne Werte lassen sich beim Start überschreiben.
+- Demo-Modus (`--demo`): Lernblock 2 min, Pause 30 s, Toleranzschwelle 5 s, Leiter bei 5, 10 und 20 s (Startwerte, noch nicht geprobt). Einzelne Werte lassen sich beim Start überschreiben, solange Toleranzschwelle und Leiter zueinander passen (Toleranzschwelle höchstens Stufe 1).
 - Toleranzschwelle 10 s, Leiter bei 10, 20 und 40 s; alle Werte einstellbar.
 - Eine Unterbrechung ist die laufende Zeit mit erkanntem Anlass, auch unter der Toleranzschwelle. Wechselt der Anlass, läuft sie weiter. Sie endet sofort, wenn alle erkannten Anlässe klar verneint sind.
 - Kurze Lücken (Startwert 2 s, einstellbar), damit eine flackernde Erkennung die Leiter nicht ständig zurücksetzt: Wird kein Anlass mehr erkannt, aber mindestens einer ist nur unbekannt, ruht die Unterbrechung und die Eskalationsstufe steigt nicht. Wird innerhalb der Lücke wieder ein Anlass erkannt, zählt die Lücke mit zur Unterbrechung. Sonst endet die Unterbrechung am Beginn der Lücke, und die Lücke zählt als Lernzeit.

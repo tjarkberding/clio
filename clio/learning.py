@@ -56,7 +56,7 @@ class Settings:
             self.working_direction_degrees
         ):
             raise ValueError("Die Arbeitsrichtung muss eine endliche Zahl sein")
-        if not self.working_direction_duration > 0:  # weist auch NaN ab
+        if not 0 < self.working_direction_duration < math.inf:  # weist auch NaN ab
             raise ValueError("Die Messung der Arbeitsrichtung braucht eine positive Dauer")
         if not (0 < self.block_duration < math.inf and 0 <= self.pause_duration < math.inf):
             raise ValueError("Erwartet: Lernblock > 0 s, Pause >= 0 s")
@@ -243,7 +243,7 @@ class Learning:
         return self._unknown_since is not None and now - self._unknown_since > self._settings.unknown_gap
 
     def _deduction(self, length: float) -> float:
-        return length if length >= self._settings.tolerance else 0.0
+        return length if self._counts(length) else 0.0
 
     def _counts(self, length: float) -> bool:
         """Ob eine so lange Unterbrechung eine Ablenkung oder Abwesenheit ist."""

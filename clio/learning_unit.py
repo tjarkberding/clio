@@ -48,6 +48,10 @@ class LearningUnit:
     Die Arbeitsrichtung wird ab dem Start gemessen und gilt für die ganze
     Lerneinheit. Kam bis zum Ende eines Lernblocks keine zustande, wird im
     nächsten neu gemessen.
+
+    Nicht für mehrere Threads: Befehle und Abfragen gehören in dieselbe Schleife
+    wie die Beobachtungen, weil kein Zeitstempel hinter den zuletzt übergebenen
+    zurückgehen darf.
     """
 
     def __init__(self, settings: Settings = Settings()):
@@ -55,8 +59,15 @@ class LearningUnit:
         self._last_time = float("-inf")
         self._started_at: float | None = None
         self._block: Learning | None = None  # None: keine Lerneinheit läuft
-        self._final = UnitStatus(Phase.ENDED, None, 0.0, 0.0)
-        self._timeline: list[Distraction] = []  # aus abgeschlossenen Lernblöcken
+        # Der zuletzt beobachtete Lernblock der laufenden Lerneinheit.
+        self._index = 0
+        self._block_start = 0.0
+        self._block_end = 0.0
+        # Aus den Lernblöcken davor.
+        self._deducted = 0.0
+        self._timeline: list[Distraction] = []
+        # Gilt, solange keine Lerneinheit läuft.
+        self._idle_status = UnitStatus(Phase.ENDED, None, 0.0, 0.0)
 
     def command(self, command: Command, now: float) -> UnitStatus:
         self._advance(now)
@@ -78,26 +89,26 @@ class LearningUnit:
         """Stand zum Zeitpunkt now, ohne etwas zu verändern."""
         self._check_time(now)
         if self._block is None:
-            return self._final
+            return self._idle_status
         index = self._block_index(now)
         block_start = self._start_of_block(index)
-        block_end = block_start + self._settings.block_duration
+        block_end = self._end_of_block(index)
         block_time = index * self._settings.block_duration + min(
             now - block_start, self._settings.block_duration
         )
         # Der zuletzt beobachtete Lernblock kann schon vorbei sein.
-        last, deducted_in_last = self._evaluate(min(now, self._block_end))
-        deducted = self._deducted + deducted_in_last
+        observed, deducted_in_observed = self._evaluate(min(now, self._block_end))
+        deducted = self._deducted + deducted_in_observed
         live = index == self._index and now < block_end
         return UnitStatus(
             phase=Phase.LEARNING_BLOCK if now < block_end else Phase.PAUSE,
             started_at=self._started_at,
             block_time=block_time,
             learning_time=block_time - deducted,
-            distraction=last.distraction if live else None,
-            interruption_time=last.interruption_time if live else 0.0,
-            escalation_level=last.escalation_level if live else 0,
-            working_direction_degrees=last.working_direction_degrees,
+            distraction=observed.distraction if live else None,
+            interruption_time=observed.interruption_time if live else 0.0,
+            escalation_level=observed.escalation_level if live else 0,
+            working_direction_degrees=observed.working_direction_degrees,
         )
 
     def timeline(self, now: float) -> list[Distraction]:
@@ -111,12 +122,12 @@ class LearningUnit:
 
     def _start(self, now: float) -> None:
         self._started_at = now
-        self._deducted = 0.0  # aus früheren Lernblöcken
+        self._deducted = 0.0
         self._timeline = []
         self._begin_block(0, self._settings)
 
     def _end(self, now: float) -> None:
-        self._final = dataclasses.replace(
+        self._idle_status = dataclasses.replace(
             self.status(now),
             phase=Phase.ENDED,
             distraction=None,
@@ -135,20 +146,20 @@ class LearningUnit:
         index = self._block_index(now)
         if index == self._index:
             return
-        last, deducted_in_last = self._evaluate(self._block_end)
-        self._deducted += deducted_in_last
+        observed, deducted_in_observed = self._evaluate(self._block_end)
+        self._deducted += deducted_in_observed
         self._timeline += self._block.timeline(self._block_end, ending=True)
         settings = self._settings
-        if last.working_direction_degrees is not None:
+        if observed.working_direction_degrees is not None:
             settings = dataclasses.replace(
-                settings, working_direction_degrees=last.working_direction_degrees
+                settings, working_direction_degrees=observed.working_direction_degrees
             )
         self._begin_block(index, settings)
 
     def _begin_block(self, index: int, settings: Settings) -> None:
         self._index = index
         self._block_start = self._start_of_block(index)
-        self._block_end = self._block_start + self._settings.block_duration
+        self._block_end = self._end_of_block(index)
         self._block = Learning(self._block_start, settings)
 
     def _evaluate(self, time: float) -> tuple[Status, float]:
@@ -157,14 +168,19 @@ class LearningUnit:
         return status, time - self._block_start - status.learning_time
 
     def _block_index(self, now: float) -> int:
-        cycle = self._settings.block_duration + self._settings.pause_duration
-        index = int((now - self._started_at) // cycle)
+        index = int((now - self._started_at) // self._cycle())
         # Gerundet kann der Beginn dieses Blocks knapp nach now liegen.
         return index - 1 if self._start_of_block(index) > now else index
 
     def _start_of_block(self, index: int) -> float:
-        cycle = self._settings.block_duration + self._settings.pause_duration
-        return self._started_at + index * cycle
+        return self._started_at + index * self._cycle()
+
+    def _end_of_block(self, index: int) -> float:
+        return self._start_of_block(index) + self._settings.block_duration
+
+    def _cycle(self) -> float:
+        """Ein Lernblock samt der Pause danach."""
+        return self._settings.block_duration + self._settings.pause_duration
 
     def _check_time(self, now: float) -> None:
         if not now >= self._last_time:  # weist auch NaN ab

@@ -221,6 +221,18 @@ class CompanionTest(unittest.TestCase):
 
         self.assertFalse(scene.was_angry)
 
+    def test_the_threshold_for_a_lowered_head_can_be_configured(self):
+        scene = Scene(max_lowered_degrees=40)
+        scene.play(15, DESK, lids=SHUT, lowered=LOWERED)
+
+        self.assertTrue(scene.was_angry)
+
+    def test_status_can_be_read_between_frames(self):
+        status = self.scene.companion.status(30)
+
+        self.assertEqual(status.phase, Phase.LEARNING_BLOCK)
+        self.assertEqual(status.block_time, 30)
+
 
 if __name__ == "__main__":
     unittest.main()
