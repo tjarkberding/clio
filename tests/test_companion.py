@@ -68,6 +68,42 @@ class CompanionTest(unittest.TestCase):
 
         self.assertTrue(self.scene.companion_eyes.angry)
 
+    def test_turning_so_far_that_the_face_is_lost_makes_the_companion_eyes_angry(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(10, None)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_lost_face_stays_turned_until_it_reappears_in_the_working_direction(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(30, None)
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+        self.scene.play(0.5, DESK)
+        self.assertFalse(self.scene.companion_eyes.angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_flickering_presence_does_not_forget_the_turned_head(self):
+        self.scene.play(1, AWAY)
+        for _ in range(4):
+            self.scene.play(3, None)  # länger als die erlaubte Lücke
+            self.scene.play(0.2, None, present=False)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_face_lost_after_turning_back_does_nothing(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(1, DESK)
+        self.scene.play(30, None)
+
+        self.assertFalse(self.scene.was_angry)
+
+    def test_lost_face_without_anyone_present_is_not_a_turned_head(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(30, None, present=None)
+
+        self.assertFalse(self.scene.was_angry)
+
     def test_finishing_calms_the_companion_eyes(self):
         self.scene.play(12, AWAY)
         self.scene.companion.finish(self.scene.frames / FPS)

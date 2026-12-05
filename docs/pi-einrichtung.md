@@ -91,7 +91,7 @@ Sie kommt aus der Kopflage des Gesichtsmodells, nicht aus den Pose-Ohrpunkten (V
 | Kopf gesenkt | -5 Grad (früherer Lauf: bis etwa -27) | -4 Grad, Streuung etwa 3 Grad |
 | sehr weit nach links | kurz +25 Grad | kein Gesicht, unbekannt |
 
-Eine normale Drehung nach links funktioniert laut Handtest; Zahlen dazu gibt es nicht. Wer so weit dreht, dass das Gesicht nicht mehr erkannt wird, gilt als unbekannt und damit nicht als abgelenkt.
+Eine normale Drehung nach links funktioniert laut Handtest; Zahlen dazu gibt es nicht. Wer so weit dreht, dass das Gesicht nicht mehr erkannt wird, hat eine unbekannte Kopfdrehung. War er unmittelbar davor als weggedreht erkannt und ist noch anwesend, zählt er weiter als abgelenkt (ADR 0006).
 
 Beide Modelle zusammen: 15 Bilder/s, Pose 27 ms, Gesicht 17 ms je Bild.
 
