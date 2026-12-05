@@ -5,9 +5,11 @@ from collections.abc import Sequence
 
 # ALSA-Ausgabe von BlueALSA: der zuletzt verbundene Bluetooth-Lautsprecher.
 BLUETOOTH_DEVICE = "bluealsa"
+# So lange darf das Abbrechen die Erkennung höchstens aufhalten.
+STOP_SECONDS = 0.2
 
 
-def bluetooth_player(device: str = BLUETOOTH_DEVICE) -> tuple[str, ...]:
+def aplay_command(device: str = BLUETOOTH_DEVICE) -> tuple[str, ...]:
     """Befehl, der eine WAV-Datei auf der ALSA-Ausgabe device abspielt."""
     return ("aplay", "--quiet", f"--device={device}")
 
@@ -38,7 +40,10 @@ class Speaker:
     def stop(self) -> None:
         if self.playing:
             self._process.terminate()
-            self._process.wait()
+            try:
+                self._process.wait(timeout=STOP_SECONDS)
+            except subprocess.TimeoutExpired:
+                self._process.kill()
         self._process = None
 
     def __enter__(self) -> "Speaker":

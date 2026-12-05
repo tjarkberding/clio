@@ -2,6 +2,9 @@
 
 from collections.abc import Sequence
 from itertools import cycle
+from pathlib import Path
+
+DIRECTORY = Path(__file__).parent / "announcements"  # hier liegen die WAV-Dateien
 
 
 class Announcement:

@@ -1,6 +1,8 @@
 import sys
 import time
 import unittest
+from subprocess import TimeoutExpired
+from unittest import mock
 
 from clio.speaker import Speaker
 
@@ -29,6 +31,24 @@ class SpeakerTest(unittest.TestCase):
             speaker.play("ansage.wav")
 
         self.assertFalse(speaker.playing)
+
+    def test_a_hanging_player_is_killed_instead_of_blocking_the_recognition(self):
+        # Etwa bei abgerissener Bluetooth-Verbindung: Das Programm beendet sich nicht.
+        with mock.patch("subprocess.Popen") as popen:
+            process = popen.return_value
+            process.poll.return_value = None
+
+            def wait(timeout=None):
+                if timeout is None:
+                    raise AssertionError("wartet unbegrenzt")
+                raise TimeoutExpired("aplay", timeout)
+
+            process.wait.side_effect = wait
+            speaker = Speaker(("aplay",))
+            speaker.play("ansage.wav")
+            speaker.stop()
+
+        process.kill.assert_called_once()
 
     def test_a_missing_player_is_reported_and_does_not_stop_the_companion(self):
         reported = []

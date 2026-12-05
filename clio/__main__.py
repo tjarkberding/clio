@@ -12,17 +12,17 @@ import time
 import mediapipe as mp
 
 from clio import face, pose
+from clio.announcement import DIRECTORY as ANNOUNCEMENTS
 from clio.announcement import Announcement
 from clio.camera import open_camera
 from clio.companion import Companion
 from clio.companion_eyes import CompanionEyes
 from clio.console_companion_eyes import ConsoleCompanionEyes
 from clio.display import open_display
-from clio.generate_announcements import DIRECTORY as ANNOUNCEMENTS
 from clio.learning import Reason
 from clio.presence import is_present
 from clio.red_light import open_red_light
-from clio.speaker import BLUETOOTH_DEVICE, Speaker, bluetooth_player
+from clio.speaker import BLUETOOTH_DEVICE, Speaker, aplay_command
 
 REPORT_SECONDS = 1.0
 REASON_NAMES = {
@@ -48,7 +48,7 @@ def main() -> None:
         print(f"Keine Ansagen in {ANNOUNCEMENTS}, siehe docs/pi-einrichtung.md.", flush=True)
     with face.create_landmarker() as face_model, pose.create_landmarker() as pose_model:
         with open_display() as show, open_camera() as camera:
-            with Speaker(bluetooth_player(arguments.audio_device)) as speaker:
+            with Speaker(aplay_command(arguments.audio_device)) as speaker:
                 with open_red_light() as red_light:
                     print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
                     print("Zum Start in die Arbeitsrichtung schauen.", flush=True)

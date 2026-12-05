@@ -20,7 +20,7 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-`--system-site-packages` braucht das Display: Es nutzt die Systempakete `python3-rpi-lgpio` und `python3-spidev` (auf unserem Pi installiert). Per pip lässt sich `lgpio` dort nicht bauen, weil `swig` fehlt. Eine schon vorhandene Umgebung stellt man in `.venv/pyvenv.cfg` mit `include-system-site-packages = true` um und installiert danach die Anforderungen erneut.
+`--system-site-packages` brauchen die Displays und das rote Licht: Sie nutzen die Systempakete `python3-rpi-lgpio`, `python3-spidev` und `python3-gpiozero` (auf unserem Pi installiert). Per pip lässt sich `lgpio` dort nicht bauen, weil `swig` fehlt. Eine schon vorhandene Umgebung stellt man in `.venv/pyvenv.cfg` mit `include-system-site-packages = true` um und installiert danach die Anforderungen erneut.
 
 Auf dem Pi geprüft am 05.12.2026: Python 3.13.5, `mediapipe` 1.3.0, `depthai` 3.13.0 und NumPy 2.5.5 laufen zusammen in einer Umgebung.
 
@@ -129,17 +129,19 @@ Die Companion-Augen sind ruhig (blau), nach 15 s böse (rot) und nach 20 s wiede
 
 ## Rotes Licht
 
-Eine RGB-LED mit gemeinsamer Masse: Rot an GPIO 17, Grün an GPIO 27, Blau an GPIO 5. Clio nutzt nur Rot (`clio/red_light.py`); es leuchtet ab 40 s Ablenkung. Die Belegung stammt aus dem Testskript `~/oak/buzz_led.py` auf unserem Pi; mit `clio` ist sie noch nicht am Pi geprüft.
+Eine RGB-LED mit gemeinsamer Masse: Rot an GPIO 17, Grün an GPIO 27, Blau an GPIO 5. Clio nutzt nur Rot (`clio/red_light.py`); es leuchtet ab 40 s einer Unterbrechung (Eskalationsstufe 3). Die Belegung stammt aus dem Testskript `~/oak/buzz_led.py` auf unserem Pi; mit `clio` ist sie noch nicht am Pi geprüft.
 
 ## Ansage über Bluetooth
 
-Die Ansage kommt nach 20 s Ablenkung aus einem Bluetooth-Lautsprecher. Abgespielt wird mit `aplay` über [BlueALSA](https://github.com/arkq/bluez-alsa); ein Desktop oder eine Anmeldung ist dafür nicht nötig. Noch nicht am Pi geprüft.
+Die Ansage kommt nach 20 s einer Unterbrechung (Eskalationsstufe 2) aus einem Bluetooth-Lautsprecher. Abgespielt wird mit `aplay` über [BlueALSA](https://github.com/arkq/bluez-alsa); ein Desktop oder eine Anmeldung ist dafür nicht nötig. Noch nicht am Pi geprüft.
 
 Pakete (einmal pro Pi):
 
 ```bash
 sudo apt install bluez-alsa-utils libasound2-plugin-bluez
 ```
+
+Danach muss der BlueALSA-Dienst laufen (`systemctl list-units 'blue*'`). Läuft auf dem Pi PipeWire oder PulseAudio, kann es BlueALSA den Lautsprecher streitig machen; auf unserem Pi ist beides nicht installiert.
 
 Lautsprecher koppeln (einmal je Lautsprecher): In den Kopplungsmodus versetzen, dann `bluetoothctl` starten und dort nacheinander eingeben. `XX:XX:XX:XX:XX:XX` ist die Adresse, die beim Suchen neben dem Namen erscheint.
 
@@ -154,7 +156,7 @@ scan off
 quit
 ```
 
-Nach einem Neustart oder Ausschalten genügt meist `bluetoothctl connect XX:XX:XX:XX:XX:XX`. Probe ohne Kamera:
+Nach einem Neustart oder Ausschalten genügt meist `bluetoothctl connect XX:XX:XX:XX:XX:XX`. Probe ohne Kamera, sobald die Ansagen [erzeugt](#ansagen-erzeugen) sind:
 
 ```bash
 aplay -D bluealsa clio/announcements/ansage-1.wav
@@ -164,7 +166,7 @@ aplay -D bluealsa clio/announcements/ansage-1.wav
 
 ### Ansagen erzeugen
 
-Die Ansagen liegen als WAV-Dateien in `clio/announcements/` im Git, im Betrieb braucht es kein Internet. Neu erzeugen, etwa nach geänderten Texten in `clio/generate_announcements.py`, geht auf jedem Rechner mit Internet; der API-Schlüssel von ElevenLabs gehört nicht ins Repo.
+Die Ansagen gehören als WAV-Dateien in `clio/announcements/` ins Git; im Betrieb braucht es dann kein Internet. **Noch sind sie nicht erzeugt**, bis dahin bleibt die Ansage stumm. Erzeugen (und neu erzeugen nach geänderten Texten in `clio/generate_announcements.py`) geht auf jedem Rechner mit Internet; der API-Schlüssel von ElevenLabs gehört nicht ins Repo.
 
 ```powershell
 $env:ELEVENLABS_API_KEY = "..."

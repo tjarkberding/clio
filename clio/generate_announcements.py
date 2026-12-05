@@ -14,7 +14,8 @@ import wave
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-DIRECTORY = Path(__file__).parent / "announcements"
+from clio.announcement import DIRECTORY
+
 TEXTS = (
     "Hey, hier spielt die Musik. Zurück zu deinen Sachen!",
     "Ich sehe dich. Oder eben nicht. Lern weiter!",
