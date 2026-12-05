@@ -1,3 +1,5 @@
 # Python 3.13 auf dem Pi (aarch64). NumPy und OpenCV (cv2) bringt mediapipe mit.
 mediapipe==1.3.0
 depthai==3.13.0
+# Display (SPI). GPIO und SPI kommen als Systempakete, siehe docs/pi-einrichtung.md.
+luma.lcd==2.13.0
