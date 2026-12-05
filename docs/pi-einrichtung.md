@@ -73,7 +73,7 @@ Am Platz prüfen, ob ein Handy auf dem Tisch im Bild liegt und erkannt wird:
 .venv/bin/python -m clio.phone
 ```
 
-Etwa jede Sekunde erscheinen Bilder mit Fund, Bildrate, Rechenzeit sowie je Fund Sicherheit, Mitte im Bild (0 bis 1 ab links oben) und Größe. Handy dorthin legen, wo es im Alltag liegt, flach und auch mit der Rückseite nach oben. Bleibt es bei `kein Handy`, die Kamera nach unten neigen oder `SCORE_THRESHOLD` in `clio/phone.py` senken.
+Etwa jede Sekunde erscheinen Bilder mit Fund, Bildrate, Rechenzeit sowie zum sichersten Fund Sicherheit, Mitte im Bild (0 bis 1 ab links oben) und Größe. Handy dorthin legen, wo es im Alltag liegt, flach und auch mit der Rückseite nach oben. Bleibt es bei `kein Handy`, die Kamera nach unten neigen oder `SCORE_THRESHOLD` in `clio/phone.py` senken.
 
 ## 7. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
 
@@ -85,7 +85,7 @@ Braucht die drei Modelle aus Schritt 3, 5 und 6 und die [Displays](#displays-mit
 
 In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, `Handy`, Dauer der Unterbrechung, Anlass, Lernzeit und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
 
-Ein sichtbares Handy zählt ebenso: Liegt es länger als 10 s im Bild, werden die Companion-Augen böse. Gesucht wird nur auf jedem 5. Bild (`--phone-every` ändert das), damit die Bildrate für Pose und Gesicht reicht. Nach dem letzten Fund gilt das Handy noch 1 s als sichtbar. Bildrate mit Handysuche und Erkennung am echten Platz sind noch nicht am Pi gemessen.
+Ein sichtbares Handy zählt ebenso: Liegt es länger als 10 s im Bild, werden die Companion-Augen böse. Gesucht wird nur auf jedem 5. Bild (`--phone-every` ändert das), damit die Bildrate für Pose und Gesicht reicht. `Handy: ja` heißt, dass die letzte Suche eines fand. Nach dem Wegnehmen werden die Companion-Augen erst nach etwa 2 s ruhig; diese Zeit wird nicht abgezogen. Bildrate mit Handysuche und Erkennung am echten Platz sind noch nicht am Pi gemessen.
 
 Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
 

@@ -92,7 +92,7 @@ def run(
     companion = Companion(start, companion_eyes)
     timestamp_ms = -1
     frames = total_frames = 0
-    last_search = False  # Ergebnis der letzten Handysuche, für die Ausgabe
+    last_found = False  # ob die letzte Suche ein Handy fand, für die Ausgabe
     try:
         while seconds is None or now - start < seconds:
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
@@ -103,13 +103,13 @@ def run(
             found = None  # auf diesem Bild nicht gesucht
             if total_frames % phone_every == 0:
                 result = phone_detector.detect_for_video(image, timestamp_ms)
-                found = last_search = phone.phone_found(result)
+                found = last_found = phone.phone_found(result)
             status = companion.frame(now, present, yaw, found)
             frames += 1
             total_frames += 1
             if now - last_report >= REPORT_SECONDS:
                 fps = frames / (now - last_report)
-                print(describe(status, present, yaw, last_search, fps), flush=True)
+                print(describe(status, present, yaw, last_found, fps), flush=True)
                 last_report, frames = now, 0
             pixels = camera.read()
             now = time.monotonic()

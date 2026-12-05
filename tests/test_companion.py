@@ -170,11 +170,30 @@ class CompanionTest(unittest.TestCase):
         self.assertEqual(self.scene.status.distraction, Reason.PHONE)
 
     def test_removing_the_phone_calms_the_companion_eyes(self):
+        appeared = self.scene.frames / FPS
         self.scene.play(12, DESK, phone=True)
-        self.scene.play(1.5, DESK, phone=False)
+        removed = self.scene.frames / FPS
+        self.scene.play(2.5, DESK, phone=False)
 
         self.assertFalse(self.scene.companion_eyes.angry)
         self.assertEqual(self.scene.status.interruption_time, 0)
+        # Abgezogen wird nur die Zeit, in der das Handy da war.
+        now = (self.scene.frames - 1) / FPS
+        self.assertAlmostEqual(self.scene.status.learning_time, now - (removed - appeared))
+
+    def test_a_phone_visible_just_under_ten_seconds_does_not_count(self):
+        self.scene.play(9.5, DESK, phone=True)
+        self.scene.play(5, DESK, phone=False)
+
+        self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.learning_time, (self.scene.frames - 1) / FPS)
+
+    def test_a_detection_gap_of_over_a_second_does_not_restart_the_count(self):
+        self.scene.play(6, DESK, phone=True)
+        self.scene.play(1.5, DESK, phone=False)
+        self.scene.play(4, DESK, phone=True)
+
+        self.assertEqual(self.scene.status.distraction, Reason.PHONE)
 
     def test_frames_without_a_phone_search_do_not_end_the_interruption(self):
         # Die Objekterkennung läuft nur auf jedem fünften Bild.

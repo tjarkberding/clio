@@ -55,6 +55,7 @@ def report_phones(camera, detector, seconds: float | None) -> None:
     timestamp_ms = -1
     frames = frames_with_phone = 0
     detection_time = 0.0
+    best = None  # sicherster Fund seit der letzten Meldung
     while seconds is None or time.monotonic() - start < seconds:
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=camera.read())
         # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
@@ -65,35 +66,40 @@ def report_phones(camera, detector, seconds: float | None) -> None:
         detection_time += now - before
         frames += 1
         frames_with_phone += phone_found(result)
+        for detection in result.detections:
+            if best is None or score(detection) > score(best):
+                best = detection
         if now - last_report >= REPORT_SECONDS:
             print(
                 f"Handy in {frames_with_phone}/{frames} Bildern, "
                 f"{frames / (now - last_report):.1f} Bilder/s, "
                 f"Erkennung {1000 * detection_time / frames:.0f} ms je Bild"
             )
-            print(describe(result), flush=True)
+            print(describe(best), flush=True)
             last_report, frames, frames_with_phone, detection_time = now, 0, 0, 0.0
+            best = None
 
 
 def phone_found(result) -> bool:
     return bool(result.detections)
 
 
-def describe(result) -> str:
-    """Je Fund die Sicherheit und die Mitte im Bild (0 bis 1 ab links oben)."""
-    if not result.detections:
+def score(detection) -> float:
+    return detection.categories[0].score
+
+
+def describe(detection) -> str:
+    """Sicherheit, Mitte im Bild (0 bis 1 ab links oben) und Größe des Fundes."""
+    if detection is None:
         return "  kein Handy"
     width, height = SIZE
-    lines = []
-    for detection in result.detections:
-        box = detection.bounding_box
-        lines.append(
-            f"  Sicherheit {detection.categories[0].score:.2f}"
-            f"  Mitte {(box.origin_x + box.width / 2) / width:.2f}"
-            f" {(box.origin_y + box.height / 2) / height:.2f}"
-            f"  Größe {box.width}x{box.height} Pixel"
-        )
-    return "\n".join(lines)
+    box = detection.bounding_box
+    return (
+        f"  Sicherheit {score(detection):.2f}"
+        f"  Mitte {(box.origin_x + box.width / 2) / width:.2f}"
+        f" {(box.origin_y + box.height / 2) / height:.2f}"
+        f"  Größe {box.width}x{box.height} Pixel"
+    )
 
 
 if __name__ == "__main__":
