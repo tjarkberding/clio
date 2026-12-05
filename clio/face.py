@@ -1,4 +1,4 @@
-"""Findet mit MediaPipe ein Gesicht im Live-Bild der Kamera.
+"""Findet mit MediaPipe ein Gesicht im Live-Bild und meldet die rohe Kopfdrehung.
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio.face [--seconds 30]
 Strg+C beendet. Ausgegeben werden nur Zahlen, nie Bilder.
@@ -13,9 +13,10 @@ import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
 
 from clio.camera import open_camera
+from clio.head_yaw import YawSmoother, matrix_yaw_degrees
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "face_landmarker.task"
-REPORT_SECONDS = 1.0
+REPORT_SECONDS = 0.5
 
 
 def main() -> None:
@@ -27,6 +28,7 @@ def main() -> None:
     options = vision.FaceLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(MODEL)),
         running_mode=vision.RunningMode.VIDEO,
+        output_facial_transformation_matrixes=True,
     )
     with vision.FaceLandmarker.create_from_options(options) as landmarker:
         with open_camera() as camera:
@@ -38,7 +40,8 @@ def main() -> None:
 
 
 def report_faces(camera, landmarker, seconds: float | None) -> None:
-    """Meldet etwa jede Sekunde, in wie vielen Bildern ein Gesicht war."""
+    """Meldet etwa jede halbe Sekunde Gesicht, Kopfdrehung und Bildrate."""
+    smoother = YawSmoother()
     start = last_report = time.monotonic()
     timestamp_ms = -1
     frames = frames_with_face = 0
@@ -50,14 +53,28 @@ def report_faces(camera, landmarker, seconds: float | None) -> None:
         frames += 1
         frames_with_face += bool(result.face_landmarks)
         now = time.monotonic()
+        raw = head_yaw(result)
+        smoothed = smoother.add(now, raw)
         if now - last_report >= REPORT_SECONDS:
             answer = "ja" if result.face_landmarks else "nein"
             print(
                 f"Gesicht: {answer:4}  ({frames_with_face}/{frames} Bildern, "
-                f"{frames / (now - last_report):.1f} Bilder/s)",
+                f"{frames / (now - last_report):.1f} Bilder/s)  "
+                f"Kopfdrehung {show(smoothed)} (roh {show(raw)})",
                 flush=True,
             )
             last_report, frames, frames_with_face = now, 0, 0
+
+
+def head_yaw(result) -> float | None:
+    """Ungeglättete Kopfdrehung eines Bildes; None ohne erkanntes Gesicht."""
+    if not result.facial_transformation_matrixes:
+        return None
+    return matrix_yaw_degrees(result.facial_transformation_matrixes[0])
+
+
+def show(yaw: float | None) -> str:
+    return "unbekannt" if yaw is None else f"{yaw:+6.1f} Grad"
 
 
 if __name__ == "__main__":
