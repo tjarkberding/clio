@@ -28,7 +28,7 @@ class Companion:
                 now,
                 present=present,
                 head_yaw_degrees=smoothed,
-                head_yaw_before_loss_degrees=self._smoother.last_seen() if lost else None,
+                head_yaws_before_loss_degrees=self._smoother.last_seen() if lost else None,
             )
         )
         self._companion_eyes.update(status.escalation_level)

@@ -13,6 +13,8 @@ from .observation import Observation
 
 # Weniger Werte als so viele ergeben keine Arbeitsrichtung.
 MIN_DIRECTION_VALUES = 5
+# So viele weggedrehte Bilder vor dem Verlust des Gesichts zeigen ein Wegdrehen.
+MIN_TURNED_BEFORE_LOSS = 2
 
 
 class Reason(Enum):
@@ -117,7 +119,7 @@ class Learning:
         if self._direction is None:
             self._measure_direction(now, observation.head_yaw_degrees)
         verdicts = self._judge(observation)
-        self._keep_head_turned(verdicts, observation.head_yaw_before_loss_degrees)
+        self._keep_head_turned(verdicts, observation.head_yaws_before_loss_degrees)
         detected = [reason for reason, verdict in verdicts.items() if verdict]
         self._open = {r for r in self._open if verdicts[r] is not False} | set(detected)
         if detected:
@@ -175,14 +177,15 @@ class Learning:
         return self._final
 
     def _keep_head_turned(
-        self, verdicts: dict[Reason, bool | None], before_loss: float | None
+        self, verdicts: dict[Reason, bool | None], before_loss: tuple[float, ...] | None
     ) -> None:
         """Ein weggedrehter Kopf bleibt es, solange die Person da und er nicht zu sehen ist."""
         head = verdicts[Reason.HEAD_TURNED]
         if head is not None:
             self._head_was_turned = head
         elif verdicts[Reason.ABSENT] is False:
-            if self._head_turned(before_loss):
+            turned = sum(self._head_turned(yaw) is True for yaw in before_loss or ())
+            if turned >= MIN_TURNED_BEFORE_LOSS:
                 self._head_was_turned = True
             if self._head_was_turned:
                 verdicts[Reason.HEAD_TURNED] = True

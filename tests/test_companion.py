@@ -111,6 +111,14 @@ class CompanionTest(unittest.TestCase):
 
         self.assertTrue(self.scene.companion_eyes.angry)
 
+    def test_two_of_the_last_five_frames_with_a_face_are_enough(self):
+        # Das Gesicht flackert beim Wegdrehen: weggedrehte Bilder nicht direkt nacheinander.
+        for yaw in (AWAY, DESK, DESK, DESK, AWAY):
+            self.scene.play(1 / FPS, yaw)
+        self.scene.play(11, None)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
     def test_a_single_outlier_before_the_face_is_lost_does_nothing(self):
         self.scene.play(1 / FPS, AWAY)
         self.scene.play(30, None)

@@ -10,7 +10,7 @@ from collections import deque
 
 WINDOW_SECONDS = 0.5
 MIN_VALUES = 3  # darunter könnte ein einzelner Ausreißer durchkommen
-BEFORE_LOSS_VALUES = 3  # ihr Median: mindestens zwei müssen sich einig sein
+BEFORE_LOSS_VALUES = 5  # so viele zuletzt gesehene Winkel bleiben erhalten
 
 
 def matrix_yaw_degrees(matrix) -> float | None:
@@ -47,20 +47,14 @@ class YawSmoother:
         self._last_seen.append(yaw)
         if len(self._values) < MIN_VALUES:
             return None
-        return _median_around(yaw, [v for _, v in self._values])
+        # Abweichungen vom neuesten Wert, damit der Sprung bei +/-180 Grad nicht stört.
+        offset = statistics.median(math.remainder(v - yaw, 360) for _, v in self._values)
+        return math.remainder(yaw + offset, 360)
 
-    def last_seen(self) -> float | None:
-        """Median der letzten gesehenen Winkel; None, solange es noch zu wenige sind.
+    def last_seen(self) -> tuple[float, ...] | None:
+        """Die zuletzt gesehenen Winkel, ungeglättet; None, wenn es noch keine gab.
 
-        Anders als add reagiert er auf eine schnelle Drehung kurz vor dem
-        Verlust des Gesichts.
+        Anders als der Median aus add zeigen sie eine schnelle Drehung kurz vor
+        dem Verlust des Gesichts.
         """
-        if len(self._last_seen) < BEFORE_LOSS_VALUES:
-            return None
-        return _median_around(self._last_seen[-1], self._last_seen)
-
-
-def _median_around(newest: float, angles) -> float:
-    # Abweichungen vom neuesten Wert, damit der Sprung bei +/-180 Grad nicht stört.
-    offset = statistics.median(math.remainder(a - newest, 360) for a in angles)
-    return math.remainder(newest + offset, 360)
+        return tuple(self._last_seen) or None

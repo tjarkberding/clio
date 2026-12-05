@@ -33,7 +33,7 @@ class ObservationTest(unittest.TestCase):
                 "eyes_closed",
                 "head_upright",
                 "gaze_away",
-                "head_yaw_before_loss_degrees",
+                "head_yaws_before_loss_degrees",
             ],
         )
 
