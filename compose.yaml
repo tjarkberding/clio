@@ -1,0 +1,15 @@
+services:
+  clio:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${CLIO_BIND:-127.0.0.1}:${CLIO_PORT:-8080}:8080"
+    environment:
+      CLIO_DEMO: "${CLIO_DEMO:-1}"
+      TZ: "${TZ:-Europe/Berlin}"
+    volumes:
+      - clio-data:/app/data
+
+volumes:
+  clio-data:
