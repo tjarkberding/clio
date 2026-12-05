@@ -16,7 +16,6 @@ HEIGHT = 0.4  # Zeigefingerspitzen mindestens so weit über den Daumenspitzen
 WRISTS_APART = 1.0
 
 JOY_SECONDS = 3.0
-COOLDOWN_SECONDS = 60.0  # frühestens so lange nach dem letzten Mal wieder
 
 
 def heart_measures(hands) -> dict[str, float] | None:
@@ -52,14 +51,14 @@ class HeartGesture:
     """Je Bild erst see, dann react.
 
     Wird das Herz gehalten (siehe HeldGesture), freut sich der Companion für
-    JOY_SECONDS, höchstens einmal je COOLDOWN_SECONDS.
+    JOY_SECONDS. Jedes neu gezeigte Herz zählt wieder; ein dauernd gehaltenes nur
+    einmal.
     """
 
     def __init__(self) -> None:
         self._heart = HeldGesture()
         self._answered = False  # ob dieses Herz schon beantwortet oder abgewiesen ist
         self._joy_until = -math.inf
-        self._next_allowed = -math.inf
 
     def see(self, now: float, found: bool | None) -> bool:
         """Wie HeldGesture.see."""
@@ -73,9 +72,8 @@ class HeartGesture:
         """Liefert, ob der Companion sich freut. blocked: Das Herz bewirkt gerade nichts."""
         if self._heart.held and not self._answered:
             self._answered = True
-            if not blocked and now >= self._next_allowed:
+            if not blocked:
                 self._joy_until = now + JOY_SECONDS
-                self._next_allowed = now + COOLDOWN_SECONDS
         if blocked:
             self._joy_until = -math.inf
         return self.joyful(now)

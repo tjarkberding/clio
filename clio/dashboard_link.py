@@ -72,7 +72,7 @@ class DashboardLink:
         self._state_url = base_url.rstrip("/") + "/api/state"
         self._eyes = companion_eyes
         self._settings = settings
-        # Eine für alle Blöcke, damit der Abstand zwischen zwei Herzen über sie hinweg gilt.
+        # Eine für Blöcke und Pausen, damit ein gehaltenes Herz nicht doppelt zählt.
         self._heart = HeartGesture()
         self._closed_score = closed_score
         self._max_lowered = max_lowered

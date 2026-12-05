@@ -15,7 +15,7 @@ _Avoid_: Aktivierungswort, Hotword
 Ein Zeichen, das du dem **Companion** mit den Händen in die Kamera zeigst. Es gibt die **Herz-Geste** und die **Daumen-hoch-Geste**.
 
 **Herz-Geste**:
-Ein mit beiden Händen geformtes Herz. Hältst du es in der **Lerneinheit** etwa eine Sekunde, freut sich der **Companion**, höchstens einmal je Minute. Es bewirkt nichts, solange die **Companion-Augen** sichtbar böse sind (auch nicht, wenn die **Daumen-hoch-Geste** das abgestellt hat, der Anlass aber noch besteht) oder eine laufende **Unterbrechung** die **Toleranzschwelle** erreicht hat.
+Ein mit beiden Händen geformtes Herz. Hältst du es in der **Lerneinheit** etwa eine Sekunde, freut sich der **Companion**, bei jedem neu gezeigten Herz wieder. Es bewirkt nichts, solange die **Companion-Augen** sichtbar böse sind (auch nicht, wenn die **Daumen-hoch-Geste** das abgestellt hat, der Anlass aber noch besteht) oder eine laufende **Unterbrechung** die **Toleranzschwelle** erreicht hat.
 
 **Daumen-hoch-Geste**:
 Ein Daumen hoch mit einer Hand, mit dem du den **Companion** beschwichtigst. Hältst du ihn etwa eine Sekunde, während der **Companion** meckert (böse **Companion-Augen**, Ansage oder rotes Licht), hört er damit auf, auch mitten in der Ansage. Er bleibt still, bis die **Unterbrechung** endet oder eine **Abwesenheit** zählt. An der **Lernzeit** ändert sich nichts.
