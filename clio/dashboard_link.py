@@ -40,6 +40,7 @@ class DashboardLink:
         self._active = True
         self._available = None
         self._detection = (None, None, None)
+        self.update(0)
 
     def update(self, escalation_level: int) -> None:
         self._eyes.update(escalation_level if self._active else 0)

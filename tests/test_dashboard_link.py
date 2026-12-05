@@ -1,12 +1,17 @@
 import io
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from clio.dashboard_link import DashboardLink
 
 
 class DashboardLinkTest(unittest.TestCase):
+    def test_draws_calm_eyes_before_the_first_focus_block(self):
+        eyes = Mock()
+        DashboardLink("http://dashboard", eyes)
+        eyes.update.assert_called_once_with(0)
+
     def test_publishes_main_learning_time_after_a_retroactive_deduction(self):
         reports = []
         block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
