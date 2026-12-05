@@ -47,6 +47,12 @@ class DashboardTest(unittest.TestCase):
         timer = self.dashboard.state(NOON + 30 * 60)["timer"]
         self.assertEqual((timer["phase"], timer["round"]), ("focus", 2))
 
+    def test_accepts_the_heart_expression_from_the_companion_during_break(self):
+        self.start()
+        now = NOON + 25 * 60
+        self.dashboard.report_companion(report(eye_phase="heart"), now)
+        self.assertEqual(self.dashboard.state(now)["device"]["detection"]["eyePhase"], "heart")
+
     def test_commands_that_do_not_fit_are_refused(self):
         with self.assertRaises(Conflict):
             self.dashboard.timer_command({"action": "skip"}, NOON)

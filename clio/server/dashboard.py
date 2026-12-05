@@ -24,7 +24,8 @@ VOICE_LEVEL = 2  # Eskalationsstufe der Ansage
 MAX_REPORTED_DISTRACTION = 24 * 60 * 60
 
 REASONS = ("absent", "head_turned", "phone", "eyes_closed", "gaze_away")
-EYE_PHASES = tuple(phase.value for phase in EyePhase)
+# The companion can run from a newer build that reports the heart gesture.
+EYE_PHASES = tuple(phase.value for phase in EyePhase) + ("heart",)
 MAXIMUM_SETTINGS = {"rounds": 12, "breakMinutes": 60, "longBreakMinutes": 120}
 DEFAULT_SETTINGS = {
     "faceArt": "cat", "shootingMode": False, "silentMode": False, "active": True,
@@ -277,7 +278,7 @@ class Dashboard:
             live = current or (self._timer.phase == "idle" and learning is None
                                and eye_phase is not None)
             shown = eye_phase
-            if self._timer.phase in ("break", "longBreak") and eye_phase not in ("booting", "complete"):
+            if self._timer.phase in ("break", "longBreak") and eye_phase not in ("booting", "complete", "heart"):
                 shown = "chill"
             self._detection = _Detection(present, reason if live else None,
                                          interruption if live else 0, level if live else 0, shown)
