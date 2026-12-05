@@ -1,4 +1,4 @@
-"""Die Companion-Augen, als Text; an die Displays noch nicht angeschlossen."""
+"""Die Companion-Augen, als Text, zum Mitlesen neben den Displays."""
 
 
 class ConsoleCompanionEyes:

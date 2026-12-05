@@ -61,13 +61,13 @@ Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2)
 
 ## 6. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
 
-Braucht beide Modelle aus Schritt 3 und 5.
+Braucht beide Modelle aus Schritt 3 und 5 und die [Displays](#displays-mit-den-companion-augen).
 
 ```bash
 .venv/bin/python -m clio
 ```
 
-In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen vorerst nur als Text; `python -m clio` steuert die Displays noch nicht an. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
 
 Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
 
@@ -76,6 +76,8 @@ Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben de
 - **Wegdrehen nach rechts wird bei diesem Aufbau meist nicht erkannt.** In einer Messung mit langsamem Drehen ging das Gesicht etwa 55 bis 60 Grad rechts von der Kamera verloren. Bei Arbeitsrichtung -26 Grad blieb nur ein Fenster von etwa 20 bis 30 Grad; weiter gedreht gilt die Kopfdrehung als unbekannt. Nach links wurde das Gesicht bis mindestens +50 Grad erkannt.
 
 Abhilfe wäre eine Kamera möglichst in Arbeitsrichtung (Arbeitsrichtung nahe 0), das ist nicht nachgeprüft. Für die Demo mit diesem Aufbau nach links wegschauen.
+
+Späterer Lauf mit Displays (Arbeitsrichtung -14 Grad): Mäßiges Wegdrehen nach rechts (etwa -50 Grad) machte die Companion-Augen böse. Ganz über die Schulter nach rechts ging das Gesicht verloren, die Companion-Augen blieben ruhig.
 
 ## Kopfdrehung
 

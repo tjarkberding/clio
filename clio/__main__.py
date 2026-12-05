@@ -1,7 +1,8 @@
 """Der Companion im Live-Bild: Kopf wegdrehen macht die Companion-Augen böse.
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60]
-Strg+C beendet. Ausgegeben werden nur Text und Zahlen, nie Bilder.
+Strg+C beendet. Die Companion-Augen erscheinen auf den Displays und als Text;
+Kamerabilder werden nie ausgegeben.
 """
 
 import argparse
@@ -12,7 +13,9 @@ import mediapipe as mp
 from clio import face, pose
 from clio.camera import open_camera
 from clio.companion import Companion
+from clio.companion_eyes import CompanionEyes
 from clio.console_companion_eyes import ConsoleCompanionEyes
+from clio.display import open_display
 from clio.presence import is_present
 
 REPORT_SECONDS = 1.0
@@ -23,17 +26,29 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
     seconds = parser.parse_args().seconds
     with face.create_landmarker() as face_model, pose.create_landmarker() as pose_model:
-        with open_camera() as camera:
+        with open_display() as show, open_camera() as camera:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
-            run(camera, face_model, pose_model, seconds)
+            companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show))
+            run(camera, face_model, pose_model, companion_eyes, seconds)
 
 
-def run(camera, face_model, pose_model, seconds: float | None) -> None:
+class AllCompanionEyes:
+    """Gibt die Eskalationsstufe an mehrere Ausgaben der Companion-Augen weiter."""
+
+    def __init__(self, *outputs) -> None:
+        self._outputs = outputs
+
+    def update(self, escalation_level: int) -> None:
+        for output in self._outputs:
+            output.update(escalation_level)
+
+
+def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -> None:
     """Ein Lernblock ab dem ersten Bild."""
     pixels = camera.read()
     start = last_report = now = time.monotonic()
-    companion = Companion(start, ConsoleCompanionEyes())
+    companion = Companion(start, companion_eyes)
     timestamp_ms = -1
     frames = 0
     try:
