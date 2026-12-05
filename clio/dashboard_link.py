@@ -105,7 +105,7 @@ class DashboardLink:
         if self._block and self._block.status:
             self._finish_block(now)
             self._exchange(now)
-        self._eyes.show_phase(EyePhase.CHILL if self._active else None)
+        self._eyes.show_phase(EyePhase.CHILL if self._active else None, immediate=True)
 
     def _finish_block(self, now: float) -> None:
         block = self._block

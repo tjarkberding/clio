@@ -147,11 +147,11 @@ function renderGaze() {
   const { active, followFace } = state.settings;
   const attentive = currentEyePhase() === 'attentive';
   const position = active && followFace && attentive ? (state.device.face ?? pointer) : undefined;
-  const x = (position?.x ?? 0) * 7;
-  const y = (position?.y ?? 0) * 5;
+  const x = (position?.x ?? 0) * 12;
+  const y = (position?.y ?? 0) * 9;
   for (const face of faces) {
-    face.style.setProperty('--look-x', `${x}px`);
-    face.style.setProperty('--look-y', `${y}px`);
+    face.style.setProperty('--look-x', `${x}cqw`);
+    face.style.setProperty('--look-y', `${y}cqh`);
   }
 }
 

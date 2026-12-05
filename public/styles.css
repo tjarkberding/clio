@@ -98,7 +98,9 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 
 .face { display: flex; gap: 8px; width: max-content; --look-x: 0px; --look-y: 0px; --eye: #ffd8a9; }
 .face i { position: relative; display: grid; place-items: center; overflow: hidden; width: 42px; height: 31px; border-radius: 6px; background: #2a2520; }
-.face i::before, .face i::after { content: ""; grid-area: 1 / 1; transform: translate(var(--look-x), var(--look-y)); transition: transform 170ms ease-out; }
+.face i::before, .face i::after { content: ""; grid-area: 1 / 1; }
+.face[data-face] i { container-type: size; }
+.face[data-face] i::before, .face[data-face] i::after { translate: var(--look-x) var(--look-y); }
 .face i::before { width: 23px; height: 12px; border-radius: 80% 10% 80% 10%; background: var(--eye); rotate: 27deg; }
 .face i::after { width: 4px; height: 10px; border-radius: 50%; background: #302720; }
 .face[data-art="cat"] i::before { width: 32%; height: 33%; margin-top: 17%; border-radius: 0; rotate: 0deg; clip-path: polygon(0 0, 100% 0, 100% 62%, 72% 100%, 30% 100%, 0 71%); }
@@ -120,6 +122,38 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 .face[data-eye-phase="attentive"][data-art="calm"] i::before { width: 66%; height: 66%; }
 .face[data-eye-phase="attentive"] i::after,
 .face[data-eye-phase="attentive"] i + i::after { display: block; position: absolute; inset: 24% 29%; width: auto; height: auto; margin: 0; border-radius: 0; rotate: 0deg; background: #000; mask: url("/kit-nova-iris.svg") center / contain no-repeat; }
+@media (prefers-reduced-motion: no-preference) {
+  .face[data-face][data-active="on"] i::before,
+  .face[data-face][data-active="on"] i::after {
+    transition: translate 330ms cubic-bezier(.2, .75, .3, 1), background-color 200ms ease,
+      width 250ms ease, height 250ms ease, border-radius 220ms ease, rotate 220ms ease;
+  }
+  .face[data-face][data-active="on"][data-eye-phase="chill"] i::before { animation: eye-settle 420ms ease both; }
+  .face[data-face][data-active="on"][data-eye-phase="attentive"] i::before { animation: eye-open 420ms ease both; }
+  .face[data-face][data-active="on"][data-eye-phase="attentive"] i::after { animation: nova-dilate 560ms ease both; }
+  .face[data-face][data-active="on"][data-eye-phase="angry"] i::before,
+  .face[data-face][data-active="on"][data-eye-phase="angry"] i::after { animation: eye-squint 360ms ease both; }
+}
+@keyframes eye-settle {
+  0% { scale: .92 .3; }
+  70% { scale: 1.04 1.08; }
+  100% { scale: 1; }
+}
+@keyframes eye-open {
+  0% { scale: 1 .18; }
+  70% { scale: 1 1.04; }
+  100% { scale: 1; }
+}
+@keyframes nova-dilate {
+  0% { scale: .54 .18; }
+  62% { scale: 1.1; }
+  100% { scale: 1; }
+}
+@keyframes eye-squint {
+  0% { scale: 1 .2; }
+  72% { scale: 1.05 1.08; }
+  100% { scale: 1; }
+}
 .face[data-active="off"] i::before, .face[data-active="off"] i::after { opacity: 0; }
 .mini-face { margin: 16px 0 8px; }
 
