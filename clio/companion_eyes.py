@@ -14,7 +14,7 @@ class Mood(Enum):
     ANGRY = (255, 40, 0)
 
 class EyePhase(Enum):
-    CHILL = (191, 227, 176)
+    CHILL = (184, 238, 158)
     ATTENTIVE = (244, 204, 114)
     ANGRY = (233, 111, 101)
 
@@ -95,7 +95,9 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
         return brow or (y >= -5 and _art_is_lit(x, y - 10, art, side))
     if phase is EyePhase.CHILL:
         if art == "cat":
-            return abs(x) <= 48 and abs(y + 17 - (x / 15) ** 2) <= 4
+            return (x / 53) ** 2 + ((y + 10 - (x / 16) ** 2) / 9) ** 2 <= 1
+        if art == "calm":
+            return (x / 46) ** 2 + ((y + 11 - (x / 18) ** 2) / 10) ** 2 <= 1
         return _art_is_lit(x, y + 3, art, side)
     if art == "cat":
         return (x / 39) ** 2 + (y / 32) ** 2 <= 1 and not (abs(x) < 6 and abs(y) < 19)

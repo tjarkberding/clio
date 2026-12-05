@@ -135,10 +135,17 @@ function renderStatistics(stats) {
   find('#week-chart').replaceChildren(...columns);
 }
 
+function currentEyePhase() {
+  const { phase } = state.timer;
+  const { detection } = state.device;
+  if (phase === 'break' || phase === 'longBreak') return 'chill';
+  return detection?.eyePhase ?? (phase === 'focus' ? 'attentive' : 'chill');
+}
+
 function renderGaze() {
   if (!state) return;
   const { active, followFace } = state.settings;
-  const attentive = state.timer.phase === 'focus' && !(state.device.detection?.escalationLevel > 0);
+  const attentive = currentEyePhase() === 'attentive';
   const position = active && followFace && attentive ? (state.device.face ?? pointer) : undefined;
   const x = (position?.x ?? 0) * 7;
   const y = (position?.y ?? 0) * 5;
@@ -207,7 +214,7 @@ function renderControls() {
 
   const { active, faceArt, followFace, shootingMode, silentMode } = state.settings;
   const { connected, face: position, tracking, detection } = state.device;
-  const eyePhase = state.timer.phase !== 'focus' ? 'chill' : detection?.escalationLevel > 0 ? 'angry' : 'attentive';
+  const eyePhase = currentEyePhase();
   for (const face of faces) {
     face.dataset.art = faceArt;
     face.dataset.active = active ? 'on' : 'off';
@@ -218,7 +225,7 @@ function renderControls() {
   const live = distractionNames[detection?.reason] ?? presence;
   const connection = connected ? 'Pi connected' : tracking ? 'Pi disconnected' : 'Local preview';
   find('#home-device-summary').textContent = !active ? 'Companion inactive'
-    : tracking ? (connected ? live : connection)
+    : tracking ? (connected ? `${eyePhaseNames[eyePhase]} · ${live}` : connection)
       : `${faceArt[0].toUpperCase()}${faceArt.slice(1)} eyes · ${silentMode ? 'Silent mode' : 'Reminders on'}`;
   find('#preview-status').textContent = !active ? 'Inactive' : connection;
   const detectionSummary = find('#detection-summary');

@@ -58,6 +58,7 @@ private:
         Json reason;
         Seconds interruption;
         int level;
+        Json eyePhase;
     };
 
     struct Observation {

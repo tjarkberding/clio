@@ -5,9 +5,40 @@ from unittest.mock import Mock, patch
 
 from clio.companion_eyes import EyePhase
 from clio.dashboard_link import DashboardLink
+from clio.learning import Settings
 
 
 class DashboardLinkTest(unittest.TestCase):
+    def test_idle_eyes_wake_for_a_face_and_react_without_recording_learning_time(self):
+        eyes = Mock()
+        reports = []
+
+        def exchange(request, **_):
+            if isinstance(request, str):
+                return io.BytesIO(b'{"settings":{"faceArt":"cat","followFace":true},"timer":{"phase":"idle"}}')
+            reports.append(json.loads(request.data))
+            return io.BytesIO(b'{"tracking":true,"active":true,"block":null}')
+
+        with patch("clio.dashboard_link.urlopen", side_effect=exchange):
+            link = DashboardLink("http://dashboard", eyes, Settings(working_direction_degrees=0))
+            link.frame(0, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.CHILL)
+            link.frame(0.5, False, 0, None, None, (0.25, 0.0))
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, (0.25, 0.0))
+            self.assertTrue(reports[-1]["present"])
+
+            for step in range(10, 100):
+                link.frame(step / 10, True, 50, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            for step in range(100, 126):
+                link.frame(step / 10, True, 50, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            self.assertEqual(reports[-1]["eyePhase"], "angry")
+            self.assertIsNone(reports[-1]["learning"])
+
+            link.frame(13, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.CHILL)
+
     def test_draws_calm_eyes_before_the_first_focus_block(self):
         eyes = Mock()
         DashboardLink("http://dashboard", eyes)

@@ -341,7 +341,8 @@ Json Dashboard::stateLocked(Seconds now) const {
     Json detection = nullptr;
     if (connected && detection_) {
         detection = {{"present", detection_->present}, {"reason", detection_->reason},
-                     {"interruptionSeconds", detection_->interruption}, {"escalationLevel", detection_->level}};
+                     {"interruptionSeconds", detection_->interruption}, {"escalationLevel", detection_->level},
+                     {"eyePhase", detection_->eyePhase}};
     }
     return {{"settings", settings_},
             {"timer", {{"phase", phaseName(timer_.phase)}, {"remainingSeconds", remaining},
@@ -479,7 +480,8 @@ Json Dashboard::observe(const Json& observation, Seconds now) {
 }
 
 Json Dashboard::reportCompanion(const Json& report, Seconds now) {
-    if (!report.is_object() || report.size() != 7 || !report.contains("x") || !report.contains("y") ||
+    if (!report.is_object() || report.size() != (report.contains("eyePhase") ? 8 : 7) ||
+        !report.contains("x") || !report.contains("y") ||
         !report.contains("present") || !report.contains("reason") || !report.contains("interruptionSeconds") ||
         !report.contains("escalationLevel") || !report.contains("learning")) {
         throw std::invalid_argument("Expected the Companion detection and learning report.");
@@ -489,11 +491,13 @@ Json Dashboard::reportCompanion(const Json& report, Seconds now) {
     const auto& reason = report.at("reason");
     const auto& interruption = report.at("interruptionSeconds");
     const auto& level = report.at("escalationLevel");
+    const auto eyePhase = report.value("eyePhase", Json(nullptr));
     if ((!present.is_null() && !present.is_boolean()) ||
         (!reason.is_null() && reason != "absent" && reason != "head_turned" && reason != "phone" &&
          reason != "eyes_closed" && reason != "gaze_away") ||
         !interruption.is_number_integer() || interruption < 0 || interruption > maxReportedDistraction ||
-        !level.is_number_integer() || level < 0 || level > 3) {
+        !level.is_number_integer() || level < 0 || level > 3 ||
+        (!eyePhase.is_null() && eyePhase != "chill" && eyePhase != "attentive" && eyePhase != "angry")) {
         throw std::invalid_argument("Invalid Companion detection values.");
     }
 
@@ -534,8 +538,11 @@ Json Dashboard::reportCompanion(const Json& report, Seconds now) {
         }
     }
 
-    detection_ = Detection{present, current ? reason : Json(nullptr),
-                           current ? interruption.get<Seconds>() : 0, current ? level.get<int>() : 0};
+    const bool live = current || (timer_.phase == Phase::idle && learning.is_null() && !eyePhase.is_null());
+    const auto shownPhase = timer_.phase == Phase::rest || timer_.phase == Phase::longRest
+        ? Json("chill") : eyePhase;
+    detection_ = Detection{present, live ? reason : Json(nullptr),
+                           live ? interruption.get<Seconds>() : 0, live ? level.get<int>() : 0, shownPhase};
     const bool distracted = current && !reason.is_null();
     observation_ = Observation{now, std::move(face), !distracted};
     if (distracted) {

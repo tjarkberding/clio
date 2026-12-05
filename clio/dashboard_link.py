@@ -15,6 +15,7 @@ from .learning_unit import Command, Phase, UnitStatus
 REPORT_INTERVAL = 0.5
 REQUEST_TIMEOUT = 0.3
 MAX_FRAME_GAP = 5.0
+AMBIENT_BLOCK_SECONDS = 24 * 60 * 60
 
 
 @dataclass
@@ -46,6 +47,8 @@ class DashboardLink:
         self._wall_offset = time.time() - time.monotonic()
         self._next_report = 0.0
         self._block: Block | None = None
+        self._ambient: Block | None = None
+        self._timer_phase = "idle"
         self._active = True
         self._follow_face = False
         self._available = None
@@ -64,8 +67,9 @@ class DashboardLink:
         position: tuple[float, float] | None = None,
         phone_visible: bool | None = None,
     ) -> UnitStatus | None:
-        self._detection = (bool(present), *(position or (None, None)))
-        block = self._block
+        present = bool(present or position)
+        self._detection = (present, *(position or (None, None)))
+        block = self._block or self._ambient_block(now, present)
         if block and now >= block.deadline:
             if now - block.observed_at <= MAX_FRAME_GAP:
                 self._finish_block(block.deadline)
@@ -104,29 +108,45 @@ class DashboardLink:
         companion.command(Command.START, now)
         return companion
 
+    def _ambient_block(self, now: float, present: bool) -> Block | None:
+        if self._timer_phase != "idle" or not present:
+            self._ambient = None
+        elif not self._ambient or now >= self._ambient.deadline:
+            deadline = now + AMBIENT_BLOCK_SECONDS
+            self._ambient = Block(0, deadline, 0, self._start_companion(now, deadline), now)
+        return self._ambient
+
+    def _eye_phase(self, now: float) -> EyePhase:
+        block = self._block or self._ambient
+        if not block or now >= block.deadline:
+            return EyePhase.CHILL
+        if block.phone_visible or (block.status and block.status.escalation_level > 0):
+            return EyePhase.ANGRY
+        return EyePhase.ATTENTIVE
+
     def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
-        block = self._block
+        phase = self._eye_phase(now)
         if not self._active:
             self._eyes.show_phase(None)
-        elif not block or now >= block.deadline:
-            self._eyes.show_phase(EyePhase.CHILL)
-        elif block.phone_visible or (block.status and block.status.escalation_level > 0):
-            self._eyes.show_phase(EyePhase.ANGRY)
+        elif phase is EyePhase.ATTENTIVE:
+            self._eyes.show_phase(phase, position if self._follow_face else None)
         else:
-            self._eyes.show_phase(EyePhase.ATTENTIVE, position if self._follow_face else None)
+            self._eyes.show_phase(phase)
 
     def _exchange(self, now: float) -> None:
         block = self._block
-        status = block.status if block else None
+        live = block or self._ambient
+        status = live.status if live else None
         present, x, y = self._detection
         report = {
             "x": x,
             "y": y,
             "present": present,
-            "reason": "phone" if block and block.phone_visible
+            "reason": "phone" if live and live.phone_visible
             else status.distraction.value if status and status.distraction else None,
             "interruptionSeconds": int(status.interruption_time) if status else 0,
-            "escalationLevel": max(int(block.phone_visible), status.escalation_level) if block and status else 0,
+            "escalationLevel": max(int(live.phone_visible), status.escalation_level) if live and status else 0,
+            "eyePhase": self._eye_phase(now).name.lower(),
             "learning": {
                 "id": block.id,
                 "seconds": max(0, int(block.learning_seconds)),
@@ -150,23 +170,28 @@ class DashboardLink:
             print("Dashboard verbunden.", flush=True)
         self._available = True
         self._active = control["active"]
-        self._refresh_face_art()
+        self._refresh_settings()
         pending = control["block"]
         if pending is None:
             self._block = None
         elif not block or block.id != pending["id"]:
+            self._ambient = None
             deadline = pending["endsAt"] - self._wall_offset
             self._block = Block(pending["id"], deadline, pending["learningSeconds"],
                                 self._start_companion(now, deadline), now)
 
-    def _refresh_face_art(self) -> None:
+    def _refresh_settings(self) -> None:
         try:
             with urlopen(self._state_url, timeout=REQUEST_TIMEOUT) as response:
-                settings = json.load(response)["settings"]
+                state = json.load(response)
+                settings = state["settings"]
                 face_art = settings["faceArt"]
         except (OSError, ValueError, KeyError, TypeError):
             return
         self._follow_face = settings.get("followFace") is True
+        self._timer_phase = state.get("timer", {}).get("phase", "idle")
+        if self._timer_phase != "idle":
+            self._ambient = None
         if face_art in FACE_ART and face_art != self._face_art:
             self._eyes.set_face_art(face_art)
             self._face_art = face_art

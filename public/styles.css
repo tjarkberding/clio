@@ -108,10 +108,12 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 .face[data-art="pixel"] i::after { width: 5px; height: 8px; border-radius: 0; }
 .face[data-art="calm"] i::before { width: 18px; height: 9px; rotate: 0deg; border: 2px solid var(--eye); border-color: var(--eye) transparent transparent; border-radius: 50%; background: transparent; }
 .face[data-art="calm"] i::after { display: none; }
-.face[data-eye-phase="chill"] { --eye: #bfe3b0; }
+.face[data-eye-phase="chill"] { --eye: #b8ee9e; }
 .face[data-eye-phase="attentive"] { --eye: #f4cc72; }
 .face[data-eye-phase="angry"] { --eye: #e96f65; }
-.face[data-eye-phase="chill"][data-art="cat"] i::before { width: 58%; height: 24%; margin: 0; border-top: 3px solid var(--eye); border-radius: 50%; clip-path: none; background: transparent; }
+.face[data-eye-phase="chill"][data-art="cat"] i::before,
+.face[data-eye-phase="chill"][data-art="calm"] i::before { width: 67%; height: 28%; margin: 0; border: 0; border-radius: 60% 60% 48% 48%; clip-path: none; background: var(--eye); }
+.face[data-eye-phase="chill"][data-art="calm"] i::before { width: 59%; }
 .face[data-eye-phase="chill"][data-art="cat"] i::after { display: none; }
 .face[data-eye-phase="attentive"][data-art="cat"] i::before { width: 48%; height: 50%; margin: 0; border-radius: 50%; clip-path: none; }
 .face[data-eye-phase="attentive"][data-art="cat"] i::after { width: 7%; height: 25%; margin: 0; border-radius: 50%; background: #302720; rotate: 0deg; }
