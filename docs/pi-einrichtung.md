@@ -39,6 +39,24 @@ curl -L --fail -o models/face_landmarker.task https://storage.googleapis.com/med
 
 Etwa jede Sekunde erscheint eine Zeile wie `Gesicht: ja    (15/15 Bildern, 15.0 Bilder/s)`. `Strg+C` beendet, mit `--seconds 30` endet das Programm von selbst. Es speichert und überträgt keine Bilder.
 
+## 5. Pose-Punkte
+
+Einmalig das Pose-Modell laden (etwa 5,8 MB):
+
+```bash
+curl -L --fail -o models/pose_landmarker_lite.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
+```
+
+Starten:
+
+```bash
+.venv/bin/python -m clio.pose
+```
+
+Etwa jede Sekunde erscheinen Bildrate, Rechenzeit der Erkennung sowie Nase, Ohren und Schultern. Beim Beenden folgt die mittlere Bildrate. Die Kamera liefert höchstens 15 Bilder pro Sekunde.
+
+Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2): im Mittel 14,9 Bilder/s, Erkennung meist 27 bis 30 ms je Bild.
+
 ## Wenn es nicht geht
 
 - **Die Kamera lässt sich nicht öffnen:** Es kann nur ein Programm gleichzeitig sie verwenden. Prüfen mit `ps aux | grep python` und mit den anderen absprechen. Läuft auf unserem Pi der Dienst `oak-live` (Live-Ansicht, nicht Teil des Repos), belegt er die Kamera: `systemctl --user stop oak-live`, hinterher `systemctl --user start oak-live`.
