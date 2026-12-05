@@ -46,10 +46,11 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 ## Implementation Decisions
 
 **Plattform**
-- Raspberry Pi 5 (8 GB), Joy-it-Weitwinkelkamera (120°, IMX219), Joy-it-Display 1,8" (SPI, 128×160), Lautsprecher, rote LED, ein Button.
+- Raspberry Pi 5 (8 GB), Luxonis OAK-D-LITE-AF (USB, 69° horizontal, ADR 0005), Joy-it-Display 1,8" (SPI, 128×160), Lautsprecher, rote LED, ein Button.
 - Der Companion steht auf dem Schreibtisch mit Sicht auf Gesicht und Oberkörper.
-- Alles in Python (ADR 0004). Die Erkennung nutzt das MediaPipe-Paket (`mediapipe==1.3.0`), die Kamera wird über Picamera2 angebunden.
-- Picamera2 kommt aus den Systempaketen, die übrigen Abhängigkeiten stehen in einer `requirements.txt` und liegen in einer virtuellen Umgebung mit `--system-site-packages`.
+- Alles in Python (ADR 0004). Die Erkennung nutzt das MediaPipe-Paket (`mediapipe==1.3.0`), die Kamera wird über `depthai` angebunden. Sie dient nur als Farbkamera, die Erkennung läuft auf dem Pi.
+- Die Abhängigkeiten einschließlich `depthai` stehen in einer `requirements.txt` und liegen in einer virtuellen Umgebung.
+- Der Pi braucht eine udev-Regel für die Kamera.
 - Bilder bleiben auf dem Pi (ADR 0002). Internet ist sonst erlaubt.
 
 **Module**
@@ -96,11 +97,14 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 **Aufteilung:** Person 1 Eye-Tracking, Person 2 Pose-Tracking, Person 3 Dashboard, Person 4 CAD und Hardware.
 
 **Risiken**
-- MediaPipe zusammen mit Picamera2 auf dem Pi ist ungeprüft (Python- und NumPy-Version). Vorgeschlagener, nicht vereinbarter Kontrollpunkt: Samstag 10 Uhr ein Gesicht im Live-Bild erkennen.
+- MediaPipe zusammen mit `depthai` auf dem Pi ist ungeprüft (Python- und NumPy-Version). Vorgeschlagener, nicht vereinbarter Kontrollpunkt: Samstag 10 Uhr ein Gesicht im Live-Bild erkennen.
 - Bildrate mit Pose, Gesicht und Objekterkennung in einem Python-Programm ist ungemessen.
-- Kamerakabel für den 22-poligen Anschluss des Pi 5 prüfen.
+- Stromversorgung der Kamera über USB prüfen (Netzteil des Pi, notfalls Y-Adapter oder aktiver USB-3-Hub).
+- USB-3-Kabel (USB-C) für die Kamera prüfen.
 - Pi-5-Unterstützung des Displays prüfen.
-- Gesicht im Weitwinkelbild klein: Lidschluss und besonders Blickrichtung sind unsicher.
+- Handy auf dem Tisch oder zurückgelehnte Person können außerhalb des Bildes liegen: am echten Platz prüfen.
+- Lidschluss und besonders Blickrichtung sind unsicher.
+- Der Autofokus kann während der Erkennung nachregeln; notfalls fest einstellen.
 - Kopfdrehung aus Pose-Punkten kann stark rauschen; Ausweichweg ist die Kopflage aus dem Gesichtsmodell.
 
 **Offen**
