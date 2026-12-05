@@ -13,6 +13,7 @@ import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
 
 from clio.camera import open_camera
+from clio.presence import is_present
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "pose_landmarker_lite.task"
 REPORT_SECONDS = 1.0
@@ -68,6 +69,7 @@ def report_pose(camera, landmarker, seconds: float | None) -> None:
                 f"{frames / (now - last_report):.1f} Bilder/s, "
                 f"Erkennung {1000 * detection_time / frames:.0f} ms je Bild"
             )
+            print(f"  anwesend: {'ja' if is_present(result.pose_landmarks) else 'nein'}")
             print(describe(result), flush=True)
             last_report, frames, frames_with_pose, detection_time = now, 0, 0, 0.0
     elapsed = time.monotonic() - start
