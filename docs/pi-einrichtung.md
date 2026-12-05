@@ -65,7 +65,7 @@ Braucht beide Modelle aus Schritt 3 und 5.
 .venv/bin/python -m clio
 ```
 
-In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen vorerst nur als Text, das Display folgt mit Issue #6. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen vorerst nur als Text; `python -m clio` steuert die Displays noch nicht an. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
 
 Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
 

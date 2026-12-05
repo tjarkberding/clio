@@ -1,4 +1,4 @@
-"""Die Companion-Augen, vorerst als Text. Das Display folgt mit Issue #6."""
+"""Die Companion-Augen, als Text; an die Displays noch nicht angeschlossen."""
 
 
 class ConsoleCompanionEyes:
