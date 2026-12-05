@@ -1,6 +1,6 @@
 import unittest
 
-from clio.companion_eyes import SIZE, CompanionEyes
+from clio.companion_eyes import SIZE, CompanionEyes, EyePhase
 from tests.frames import shown_frames
 
 BLACK = b"\0\0\0"
@@ -35,6 +35,32 @@ def eye_edges(frame):
 
 
 class CompanionEyesTest(unittest.TestCase):
+    def test_phase_colors_and_following_on_both_displays(self):
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames))
+        for phase in EyePhase:
+            eyes.show_phase(phase)
+        for phase, frames in zip(EyePhase, shown):
+            for frame in frames:
+                colors = {frame[index:index+3] for index in range(0, len(frame), 3)}
+                self.assertEqual(colors, {BLACK, bytes(phase.value)})
+        eyes.show_phase(EyePhase.ATTENTIVE, (0.8, 0))
+        for centered, shifted in zip(shown[1], shown[-1]):
+            self.assertGreater(lit_columns(shifted)[0][0], lit_columns(centered)[0][0])
+
+    def test_each_dashboard_design_redraws_both_eyes_at_the_same_escalation_level(self):
+        shown = []
+        eyes = CompanionEyes(lambda *frames: shown.append(frames))
+        eyes.update(0)
+        for art in ("cat", "pixel", "calm", "calm"):
+            eyes.set_face_art(art)
+            eyes.update(0)
+
+        self.assertEqual(len(shown), 4)
+        for side in (0, 1):
+            self.assertEqual(len({frames[side] for frames in shown}), 4)
+        self.assertNotEqual(*shown[1])  # Cat eyebrows mirror one another.
+
     def test_shows_one_large_calm_eye_per_display_without_escalation(self):
         for frame in shown_frames(0):
             self.assertEqual(len(frame), 160 * 128 * 3)

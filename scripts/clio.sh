@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Startet Dashboard und Companion auf dem Pi als Hintergrunddienste.
+#
+#   scripts/clio.sh start [Optionen für den Companion, z. B. --demo]
+#   scripts/clio.sh stop | status | logs
+#
+# Die Dienste gelten bis zum Stoppen oder Neustart des Pi.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PORT="${CLIO_PORT:-8080}"
+DATA="${CLIO_DATA_DIR:-$HOME/.local/share/clio-dashboard/data}"
+PYTHON="$ROOT/.venv/bin/python"
+[ -x "$PYTHON" ] || PYTHON="$HOME/clio/.venv/bin/python"
+UNITS=(clio-companion clio-dashboard)
+
+stop() {
+    for unit in "${UNITS[@]}"; do
+        systemctl --user stop "$unit" 2>/dev/null || true
+        systemctl --user reset-failed "$unit" 2>/dev/null || true
+    done
+}
+
+run() {  # Name, dann der Befehl
+    local unit="$1"
+    shift
+    systemd-run --user --quiet --unit="$unit" --working-directory="$ROOT" \
+        -p Restart=on-failure -p RestartSec=3s -E PYTHONUNBUFFERED=1 -E TZ=Europe/Berlin \
+        -E CLIO_HOST=127.0.0.1 -E CLIO_PORT="$PORT" -E CLIO_TRACKING=companion \
+        -E CLIO_DATA_DIR="$DATA" -E CLIO_LOCAL_AUDIO="${CLIO_LOCAL_AUDIO:-0}" \
+        -E CLIO_ALSA_DEVICE="${CLIO_ALSA_DEVICE:-default}" "$@"
+}
+
+case "${1:-}" in
+    start)
+        shift
+        [ -x "$PYTHON" ] || { echo "Python-Umgebung fehlt, siehe docs/pi-einrichtung.md"; exit 1; }
+        [ -d "$ROOT/models" ] || { echo "Modelle fehlen in $ROOT/models, siehe docs/pi-einrichtung.md"; exit 1; }
+        stop
+        run clio-dashboard "$PYTHON" -m clio.server
+        run clio-companion "$PYTHON" -m clio --dashboard-url "http://127.0.0.1:$PORT" "$@"
+        sleep 3
+        systemctl --user is-active "${UNITS[@]}" || { echo "Fehler, siehe: $0 logs"; exit 1; }
+        echo "Clio läuft aus $ROOT, Dashboard auf Port $PORT."
+        ;;
+    stop)
+        stop
+        echo "Clio ist gestoppt."
+        ;;
+    status)
+        systemctl --user list-units --all "clio-*" --no-pager
+        ;;
+    logs)
+        journalctl --user -f -n 50 -u clio-dashboard -u clio-companion
+        ;;
+    *)
+        echo "Aufruf: $0 start [--demo] | stop | status | logs"
+        exit 2
+        ;;
+esac

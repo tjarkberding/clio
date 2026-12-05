@@ -1,0 +1,9 @@
+services:
+  clio:
+    devices:
+      - /dev/snd:/dev/snd:rw
+    group_add:
+      - "${CLIO_AUDIO_GID:-29}"
+    environment:
+      CLIO_LOCAL_AUDIO: "1"
+      CLIO_ALSA_DEVICE: "${CLIO_ALSA_DEVICE:-default}"

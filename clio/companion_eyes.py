@@ -13,8 +13,15 @@ class Mood(Enum):
     CALM = (0, 200, 255)
     ANGRY = (255, 40, 0)
 
+class EyePhase(Enum):
+    CHILL = (184, 238, 158)
+    ATTENTIVE = (244, 204, 114)
+    ANGRY = (233, 111, 101)
+
 
 _BACKGROUND = bytes((0, 0, 0))
+FACE_ART = ("cat", "pixel", "calm")
+_CREAM = bytes((255, 216, 169))
 _CENTER_X = 80
 _CENTER_Y = 64
 _HALF_WIDTH = 56
@@ -36,23 +43,113 @@ class CompanionEyes:
     def __init__(self, show: Callable[[bytes, bytes], None]):
         self._show = show
         self._mood: Mood | None = None  # noch nichts gezeigt
+        self._face_art: str | None = None
+        self._presentation: tuple[EyePhase | None, int, int] | None = None
+
+    def set_face_art(self, face_art: str) -> None:
+        if face_art not in FACE_ART or face_art == self._face_art:
+            return
+        self._face_art = face_art
+        if self._presentation is not None:
+            self._draw_phase(*self._presentation)
+        elif self._mood is not None:
+            self._draw(self._mood)
 
     def update(self, escalation_level: int) -> None:
         mood = Mood.ANGRY if escalation_level > 0 else Mood.CALM
         if mood is not self._mood:
-            # Die Nase liegt zwischen den Displays: rechts vom linken, links vom rechten.
-            self._show(_render(mood, towards_nose=1), _render(mood, towards_nose=-1))
+            self._draw(mood)
             self._mood = mood
+
+    def _draw(self, mood: Mood) -> None:
+        # Die Nase liegt zwischen den Displays: rechts vom linken, links vom rechten.
+        self._show(_render(mood, 1, self._face_art), _render(mood, -1, self._face_art))
+
+    def show_phase(self, phase: EyePhase | None, position=None) -> None:
+        x, y = position if phase is EyePhase.ATTENTIVE and position else (0, 0)
+        presentation = phase, 4 * round(x * 5), 4 * round(y * 3)
+        if presentation != self._presentation:
+            self._draw_phase(*presentation)
+            self._presentation = presentation
+
+    def _draw_phase(self, phase: EyePhase | None, x: int, y: int) -> None:
+        art = self._face_art or "cat"
+        self._show(*(_shift(_render_phase(phase, art, side), x, y) for side in (1, -1)))
 
 
 @cache
-def _render(mood: Mood, towards_nose: int) -> bytes:
+def _render_phase(phase: EyePhase | None, art: str, side: int) -> bytes:
     width, height = SIZE
-    color = bytes(mood.value)
+    if phase is None:
+        return _BACKGROUND * (width * height)
+    color = bytes(phase.value)
     return b"".join(
-        color if _is_lit(x - _CENTER_X, y - _CENTER_Y, mood, towards_nose) else _BACKGROUND
+        color if _phase_is_lit(x - _CENTER_X, y - _CENTER_Y, phase, art, side) else _BACKGROUND
+        for y in range(height) for x in range(width)
+    )
+
+
+def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
+    if phase is EyePhase.ANGRY:
+        brow = abs(x) <= 46 and abs(y + 21 - 0.30 * side * x) <= 4
+        return brow or (y >= -5 and _art_is_lit(x, y - 10, art, side))
+    if phase is EyePhase.CHILL:
+        if art == "cat":
+            return (x / 53) ** 2 + ((y + 10 - (x / 16) ** 2) / 9) ** 2 <= 1
+        if art == "calm":
+            return (x / 46) ** 2 + ((y + 11 - (x / 18) ** 2) / 10) ** 2 <= 1
+        return _art_is_lit(x, y + 3, art, side)
+    if art == "cat":
+        return (x / 39) ** 2 + (y / 32) ** 2 <= 1 and not (abs(x) < 6 and abs(y) < 19)
+    if art == "calm":
+        return (x / 34) ** 2 + (y / 23) ** 2 <= 1 and not (x * x + y * y < 64)
+    return _art_is_lit(x, y, art, side)
+
+
+def _shift(frame: bytes, x: int, y: int) -> bytes:
+    if not (x or y):
+        return frame
+    width, height = SIZE
+    stride = width * 3
+    padding = _BACKGROUND * abs(x)
+    rows = []
+    for row in range(height):
+        source = row - y
+        if not 0 <= source < height:
+            rows.append(_BACKGROUND * width)
+        else:
+            pixels = frame[source * stride : (source + 1) * stride]
+            rows.append(padding + pixels[:stride - len(padding)] if x >= 0 else pixels[len(padding):] + padding)
+    return b"".join(rows)
+
+
+@cache
+def _render(mood: Mood, towards_nose: int, face_art: str | None = None) -> bytes:
+    width, height = SIZE
+    if face_art is None:
+        color = bytes(mood.value)
+        lit = lambda x, y: _is_lit(x, y, mood, towards_nose)
+    else:
+        color = bytes(mood.value) if mood is Mood.ANGRY else _CREAM
+        lit = lambda x, y: _art_is_lit(x, y, face_art, towards_nose)
+    return b"".join(
+        color if lit(x - _CENTER_X, y - _CENTER_Y) else _BACKGROUND
         for y in range(height)
         for x in range(width)
+    )
+
+
+def _art_is_lit(dx: int, dy: int, face_art: str, towards_nose: int) -> bool:
+    if face_art == "cat":
+        brow = abs(dx) <= 46 and abs(dy + 22 - 0.28 * towards_nose * dx) <= 4
+        pupil = 0 <= dy <= 39 and abs(dx) <= min(26, 51 - dy)
+        return brow or pupil
+    if face_art == "pixel":
+        outline = (abs(dx) <= 43 and abs(dy) <= 15) or (abs(dx) <= 26 and abs(dy) <= 27)
+        return outline and not (abs(dx) < 7 and abs(dy) < 14)
+    # Obere Hälfte eines elliptischen Rings, wie im Calm-Vorschaubild.
+    return dy <= 14 and (dx / 39) ** 2 + ((dy - 14) / 28) ** 2 <= 1 and (
+        (dx / 32) ** 2 + ((dy - 14) / 21) ** 2 >= 1
     )
 
 

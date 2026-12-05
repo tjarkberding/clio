@@ -81,6 +81,14 @@ def head_yaw(result) -> float | None:
     return matrix_yaw_degrees(result.facial_transformation_matrixes[0])
 
 
+def position(result) -> tuple[float, float] | None:
+    """Position der Nase in Dashboard-Koordinaten von −1 bis +1."""
+    if not result.face_landmarks:
+        return None
+    nose = result.face_landmarks[0][1]
+    return tuple(max(-1.0, min(1.0, 2 * value - 1)) for value in (nose.x, nose.y))
+
+
 def head_lowered(result) -> float | None:
     """Ungeglättete Neigung eines Bildes; None ohne erkanntes Gesicht."""
     if not result.facial_transformation_matrixes:

@@ -71,5 +71,6 @@ class Companion:
         return self._show(status)
 
     def _show(self, status: UnitStatus) -> UnitStatus:
-        self._companion_eyes.update(status.escalation_level)
+        if self._companion_eyes is not None:
+            self._companion_eyes.update(status.escalation_level)
         return status

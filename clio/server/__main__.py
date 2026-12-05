@@ -1,0 +1,84 @@
+"""Startet das Dashboard: python -m clio.server
+
+Eingestellt wird über Umgebungsvariablen (siehe README.md).
+"""
+
+import os
+import sys
+from pathlib import Path
+
+from .dashboard import Dashboard
+from .web import create_server
+
+
+def environment(key: str, fallback: str) -> str:
+    return os.environ.get(key) or fallback
+
+
+def enabled(key: str) -> bool:
+    return environment(key, "0") in ("1", "true")
+
+
+def number(key: str, fallback: str, low: int, high: int, message: str) -> int:
+    text = environment(key, fallback)
+    if not (text.isdigit() and low <= int(text) <= high):
+        raise ValueError(message)
+    return int(text)
+
+
+def start_push_to_talk(dashboard: Dashboard):
+    """None, wenn Push-to-Talk nicht gewünscht oder nicht möglich ist."""
+    if not enabled("CLIO_PUSH_TO_TALK"):
+        return None
+    try:
+        if not enabled("CLIO_LOCAL_AUDIO"):
+            raise ValueError("Enable CLIO_LOCAL_AUDIO for push-to-talk playback.")
+        from .push_to_talk import PushToTalk, PushToTalkConfig
+
+        config = PushToTalkConfig(
+            environment("CLIO_GPIO_CHIP", "/dev/gpiochip0"),
+            number("CLIO_PTT_GPIO", "17", 0, 27, "CLIO_PTT_GPIO must be a BCM GPIO number from 0 to 27."),
+            environment("CLIO_ALSA_MIC", "default"),
+            environment("CLIO_ELEVENLABS_KEY_FILE", "/run/secrets/elevenlabs_api_key"),
+            environment("CLIO_ELEVENLABS_VOICE_ID", "rBkiq5ZQ43ogwd6i4uIQ"),
+        )
+        return PushToTalk(dashboard, config)
+    except (ImportError, ValueError) as error:
+        dashboard.set_voice_question_status("unavailable")
+        print(f"Clio push-to-talk is unavailable: {error}", file=sys.stderr, flush=True)
+        return None
+
+
+def main() -> None:
+    try:
+        host = environment("CLIO_HOST", "0.0.0.0")
+        port = number("CLIO_PORT", "8080", 1, 65535, "CLIO_PORT must be a port number from 1 to 65535.")
+        public = Path(environment("CLIO_PUBLIC_DIR", "public"))
+        if not public.is_dir():
+            raise ValueError(f"Could not serve the public directory: {public}")
+        tracking = environment("CLIO_TRACKING", "timer")
+        if tracking not in ("timer", "companion"):
+            raise ValueError("CLIO_TRACKING must be companion or timer.")
+        device = None
+        if enabled("CLIO_LOCAL_AUDIO") and sys.platform == "linux":
+            device = environment("CLIO_ALSA_DEVICE", "default")
+        dashboard = Dashboard(environment("CLIO_DATA_DIR", "data"), enabled("CLIO_DEMO"),
+                              public / "audio", device, tracking == "companion")
+        server = create_server(dashboard, public, host, port)
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
+        sys.exit(str(error))
+    push_to_talk = start_push_to_talk(dashboard)
+    print(f"Clio dashboard listening on {host}:{port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        if push_to_talk:
+            push_to_talk.close()
+        dashboard.close()
+
+
+if __name__ == "__main__":
+    main()

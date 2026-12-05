@@ -1,0 +1,197 @@
+import io
+import json
+import unittest
+from unittest.mock import Mock, patch
+
+from clio.companion_eyes import EyePhase
+from clio.dashboard_link import DashboardLink
+from clio.learning import Reason, Settings
+
+
+class DashboardLinkTest(unittest.TestCase):
+    def test_idle_eyes_wake_for_a_face_and_never_escalate(self):
+        eyes = Mock()
+        reports = []
+
+        def exchange(request, **_):
+            if isinstance(request, str):
+                return io.BytesIO(b'{"settings":{"faceArt":"cat","followFace":true},"timer":{"phase":"idle"}}')
+            reports.append(json.loads(request.data))
+            return io.BytesIO(b'{"tracking":true,"active":true,"block":null}')
+
+        with patch("clio.dashboard_link.urlopen", side_effect=exchange):
+            link = DashboardLink("http://dashboard", eyes, Settings(working_direction_degrees=0))
+            link.frame(0, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.CHILL)
+            link.frame(0.5, False, 0, None, None, (0.25, 0.0))
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, (0.25, 0.0))
+            self.assertTrue(reports[-1]["present"])
+
+            for step in range(10, 300):
+                link.frame(step / 10, True, 50, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            self.assertEqual(reports[-1]["eyePhase"], "attentive")
+            self.assertEqual(reports[-1]["escalationLevel"], 0)
+            self.assertIsNone(reports[-1]["learning"])
+
+            link.frame(30, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.CHILL)
+
+    def test_draws_calm_eyes_before_the_first_focus_block(self):
+        eyes = Mock()
+        DashboardLink("http://dashboard", eyes)
+        eyes.show_phase.assert_called_once_with(EyePhase.CHILL)
+
+    def test_reads_face_art_from_dashboard_while_idle(self):
+        eyes = Mock()
+        with patch("clio.dashboard_link.urlopen", side_effect=[
+            io.BytesIO(b'{"tracking": true, "active": true, "block": null}'),
+            io.BytesIO(b'{"settings": {"faceArt": "pixel"}}'),
+        ]):
+            link = DashboardLink("http://dashboard", eyes)
+            link.frame(1, True, None, None, None)
+
+        self.assertEqual([call.args for call in eyes.set_face_art.call_args_list], [("cat",), ("pixel",)])
+
+    def test_publishes_main_learning_time_after_a_retroactive_deduction(self):
+        reports = []
+        eyes = Mock()
+        block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
+
+        def exchange(request, **_):
+            if request == "http://dashboard/api/state":
+                return io.BytesIO(b'{"settings": {"faceArt": "cat"}}')
+            reports.append(json.loads(request.data))
+            return io.BytesIO(json.dumps({"tracking": True, "active": True, "block": block}).encode())
+
+        with (
+            patch("clio.dashboard_link.time.time", return_value=1000),
+            patch("clio.dashboard_link.time.monotonic", return_value=0),
+            patch("clio.dashboard_link.urlopen", side_effect=exchange),
+        ):
+            link = DashboardLink("http://dashboard", eyes)
+            for step in range(24):
+                now = step / 2
+                present = now < 2
+                link.frame(now, present, None, None, None, (0.25, -0.5) if present else None)
+            provisional = reports[-1]
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            link.frame(12, False, None, None, None)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+
+        self.assertEqual((reports[0]["x"], reports[0]["y"]), (0.25, -0.5))
+        self.assertIsNone(reports[0]["learning"])
+        self.assertEqual(provisional["learning"]["seconds"], 11)
+        self.assertIsNone(provisional["reason"])
+        self.assertEqual(reports[-1]["learning"], {"id": 1, "observedAt": 1012000, "seconds": 2})
+        self.assertEqual(reports[-1]["reason"], "absent")
+        self.assertEqual(reports[-1]["escalationLevel"], 1)
+
+    def test_phone_makes_the_eyes_angry_only_at_the_first_escalation_level(self):
+        with Dashboard(followFace=True) as dashboard:
+            link, eyes = dashboard.link, dashboard.eyes
+            link.frame(0, True, 0, None, None, (0.4, -0.5))
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, (0.4, -0.5))
+            dashboard.play(0.5, 10, phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 0)
+            self.assertIsNone(dashboard.reports[-1]["reason"])
+            eyes.report_level.assert_called_with(0)
+
+            dashboard.play(10, 11, phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 1)
+            self.assertEqual(dashboard.reports[-1]["reason"], "phone")
+            eyes.report_level.assert_called_with(1)
+
+    def test_a_face_without_a_pose_counts_as_absent(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 11, present=False, position=(0.0, 0.0))
+
+            self.assertEqual(dashboard.reports[-1]["reason"], "absent")
+            self.assertFalse(dashboard.reports[-1]["present"])
+
+    def test_a_stall_between_frames_counts_as_learning_time(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 5)
+            status = dashboard.link.frame(25, True, 0, None, None)
+
+            self.assertEqual(status.learning_time, 25)
+
+    def test_the_working_direction_holds_for_all_blocks_of_one_timer_cycle(self):
+        with Dashboard(settings=Settings()) as dashboard:
+            dashboard.play(0, 5, yaw=30)
+            dashboard.block, dashboard.timer = None, "break"
+            dashboard.play(5, 8)
+            dashboard.block, dashboard.timer = {"id": 2, "endsAt": 1100, "learningSeconds": 0}, "focus"
+            dashboard.play(8, 9)
+            status = dashboard.link.frame(9.1, True, 0, None, None)
+            self.assertEqual(status.working_direction_degrees, 30)
+
+            dashboard.block, dashboard.timer = None, "idle"
+            dashboard.play(10, 11)
+            dashboard.block, dashboard.timer = {"id": 3, "endsAt": 1200, "learningSeconds": 0}, "focus"
+            dashboard.play(11, 12)
+            status = dashboard.link.frame(12.1, True, 0, None, None)
+            self.assertIsNone(status.working_direction_degrees)
+
+    def test_stopping_the_timer_reports_the_end_of_the_block_once(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 3)
+            dashboard.play(3.1, 15, present=False)
+            dashboard.block, dashboard.timer = None, "idle"
+            dashboard.play(15.1, 17)
+            dashboard.link.finish(17)
+
+            dashboard.ended.assert_called_once()
+            started, timeline, status = dashboard.ended.call_args.args
+            self.assertEqual(started, 0)
+            self.assertEqual([entry.reason for entry in timeline], [Reason.ABSENT])
+            self.assertAlmostEqual(status.learning_time, 3, delta=1)
+
+
+class Dashboard:
+    """Ein simuliertes Dashboard mit laufendem Fokusblock und simulierter Zeit."""
+
+    def __init__(self, settings=Settings(working_direction_degrees=0), followFace=False):
+        self.settings = settings
+        self.follow_face = followFace
+        self.block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
+        self.timer = "focus"
+        self.reports = []
+        self.eyes = Mock()
+        self.ended = Mock()
+
+    def __enter__(self):
+        self._patches = [
+            patch("clio.dashboard_link.time.time", return_value=1000),
+            patch("clio.dashboard_link.time.monotonic", return_value=0),
+            patch("clio.dashboard_link.urlopen", side_effect=self._exchange),
+            patch("sys.stdout", new_callable=io.StringIO),
+        ]
+        for active in self._patches:
+            active.start()
+        self.link = DashboardLink("http://dashboard", self.eyes, self.settings, report_end=self.ended)
+        return self
+
+    def __exit__(self, *_):
+        for active in reversed(self._patches):
+            active.stop()
+
+    def play(self, start, end, present=True, yaw=0, position=None, phone_visible=False):
+        """Zehn Bilder je Sekunde von start bis end."""
+        for step in range(round(start * 10), round(end * 10) + 1):
+            self.link.frame(step / 10, present, yaw, None, None, position, phone_visible)
+
+    def _exchange(self, request, **_):
+        if isinstance(request, str):
+            payload = {"settings": {"faceArt": "cat", "followFace": self.follow_face},
+                       "timer": {"phase": self.timer}}
+        else:
+            self.reports.append(json.loads(request.data))
+            payload = {"tracking": True, "active": True, "block": self.block}
+        return io.BytesIO(json.dumps(payload).encode())
+
+
+if __name__ == "__main__":
+    unittest.main()

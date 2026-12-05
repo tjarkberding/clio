@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+build/
+data/
+.venv/
+models/
+__pycache__/
+experiments/pose_yaw/recordings/

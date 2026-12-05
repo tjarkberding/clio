@@ -7,6 +7,7 @@ Kamerabilder werden nie ausgegeben.
 """
 
 import argparse
+import os
 import time
 
 import mediapipe as mp
@@ -14,8 +15,9 @@ import mediapipe as mp
 from clio import face, phone, pose
 from clio.camera import open_camera
 from clio.companion import Companion
-from clio.companion_eyes import CompanionEyes
+from clio.companion_eyes import CompanionEyes, EyePhase
 from clio.console_companion_eyes import ConsoleCompanionEyes
+from clio.dashboard_link import DashboardLink
 from clio.display import open_display
 from clio.learning import Reason
 from clio.learning_unit import Command, Phase
@@ -36,6 +38,8 @@ REASON_NAMES = {
 def main() -> None:
     parser = argparse.ArgumentParser(description="Companion im Live-Bild")
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
+    parser.add_argument("--dashboard-url", default=os.environ.get("CLIO_DASHBOARD_URL"),
+                        help="Dashboard-URL, z. B. http://127.0.0.1:8080")
     parser.add_argument(
         "--phone-every",
         type=positive_int,
@@ -58,7 +62,12 @@ def main() -> None:
             if settings.working_direction_degrees is None:
                 print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
             companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show))
-            companion = Companion(companion_eyes, settings, args.closed_score, args.max_lowered)
+            if args.dashboard_url:
+                companion = DashboardLink(args.dashboard_url, companion_eyes, settings,
+                                          args.closed_score, args.max_lowered, print_summary)
+                print("Fokus im Dashboard starten.", flush=True)
+            else:
+                companion = Companion(companion_eyes, settings, args.closed_score, args.max_lowered)
             run(
                 camera,
                 face_model,
@@ -80,12 +89,27 @@ def positive_int(text: str) -> int:
 class AllCompanionEyes:
     """Gibt die Eskalationsstufe an mehrere Ausgaben der Companion-Augen weiter."""
 
-    def __init__(self, *outputs) -> None:
-        self._outputs = outputs
+    def __init__(self, console, displays: CompanionEyes) -> None:
+        self._console = console
+        self._displays = displays
+        self._phase: EyePhase | None = None
 
     def update(self, escalation_level: int) -> None:
-        for output in self._outputs:
-            output.update(escalation_level)
+        self._console.update(escalation_level)
+        self._displays.update(escalation_level)
+
+    def report_level(self, escalation_level: int) -> None:
+        """Nur als Text; im Dashboard-Modus zeigen die Displays Phasen."""
+        self._console.update(escalation_level)
+
+    def set_face_art(self, face_art: str) -> None:
+        self._displays.set_face_art(face_art)
+
+    def show_phase(self, phase: EyePhase | None, position=None) -> None:
+        self._displays.show_phase(phase, position)
+        if phase != self._phase:
+            print(f"Companion-Augen: Phase {phase.name.lower() if phase else 'off'}", flush=True)
+            self._phase = phase
 
 
 def run(
@@ -93,14 +117,15 @@ def run(
     face_model,
     pose_model,
     phone_detector,
-    companion: Companion,
+    companion: Companion | DashboardLink,
     seconds: float | None,
     phone_every: int,
 ) -> None:
     """Eine Lerneinheit ab dem ersten Bild; solange es keinen Button gibt, startet sie selbst."""
     pixels = camera.read()
     start = last_report = now = time.monotonic()
-    companion.command(Command.START, start)
+    if isinstance(companion, Companion):
+        companion.command(Command.START, start)
     timestamp_ms = -1
     frames = total_frames = 0
     last_found = False  # ob die letzte Suche ein Handy fand, für die Ausgabe
@@ -117,26 +142,39 @@ def run(
             if total_frames % phone_every == 0:
                 result = phone_detector.detect_for_video(image, timestamp_ms)
                 phone_found_now = last_found = phone.phone_found(result)
-            status = companion.frame(now, present, yaw, closure, lowered, phone_found_now)
+            if isinstance(companion, DashboardLink):
+                status = companion.frame(now, present, yaw, closure, lowered,
+                                         face.position(face_result), phone_found_now)
+            else:
+                status = companion.frame(now, present, yaw, closure, lowered, phone_found_now)
             frames += 1
             total_frames += 1
             if now - last_report >= REPORT_SECONDS:
                 fps = frames / (now - last_report)
                 lids = face.show_lids_and_tilt(closure, lowered)
-                print(f"{describe(status, present, yaw, last_found, fps)}, {lids}", flush=True)
+                if status:
+                    print(f"{describe(status, present, yaw, last_found, fps)}, {lids}", flush=True)
                 last_report, frames = now, 0
             pixels = camera.read()
             now = time.monotonic()
     except KeyboardInterrupt:
         pass
     now = time.monotonic()
+    if isinstance(companion, DashboardLink):
+        companion.finish(now)
+        return
     status = companion.command(Command.END, now)
-    for distraction in companion.timeline(now):
+    print_summary(start, companion.timeline(now), status)
+
+
+def print_summary(start: float, timeline, status) -> None:
+    """Zeitleiste und Lernzeit, die Zeiten relativ zu start."""
+    for distraction in timeline:
         print(
             f"Ablenkung von {distraction.start - start:.0f} s bis {distraction.end - start:.0f} s: "
             f"{REASON_NAMES[distraction.reason]}"
         )
-    print(f"Lernzeit: {status.learning_time:.0f} s von {status.block_time:.0f} s")
+    print(f"Lernzeit: {status.learning_time:.0f} s von {status.block_time:.0f} s", flush=True)
 
 
 def describe(status, present: bool, yaw: float | None, found: bool, fps: float) -> str:
