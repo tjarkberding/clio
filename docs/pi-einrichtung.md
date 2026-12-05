@@ -179,7 +179,7 @@ Die Companion-Augen sind ruhig (blau), nach 15 s böse (rot) und nach 20 s wiede
 
 ## Rotes Licht
 
-Eine RGB-LED mit gemeinsamer Masse: Rot an GPIO 17, Grün an GPIO 27, Blau an GPIO 5. Clio nutzt nur Rot (`clio/red_light.py`); es leuchtet ab 40 s einer Unterbrechung (Eskalationsstufe 3, mit `--demo` ab 20 s) und geht bei der Rückkehr aus. Mit `clio` ist das noch nicht am Pi geprüft.
+Eine RGB-LED mit gemeinsamer Masse: Rot an GPIO 17, Grün an GPIO 27, Blau an GPIO 5. Clio nutzt nur Rot (`clio/red_light.py`); es leuchtet ab 40 s einer Unterbrechung (Eskalationsstufe 3, mit `--demo` ab 20 s) und geht bei der Rückkehr aus. Am Pi geprüft am 05.12.2026, ohne mitgeschriebene Messwerte.
 
 Hält ein anderes Programm den Pin, meldet Clio `Kein rotes Licht` und läuft ohne weiter. Auf unserem Pi tut das ein laufendes `~/oak/led_on.py` (Testskript, nicht Teil des Repos); vor dem Beenden im Team absprechen:
 
@@ -191,7 +191,7 @@ GPIO 17 ist auch die Vorgabe für den Push-to-talk-Button ([README](../README.md
 
 ## Ansage über Bluetooth
 
-Ab 20 s einer Unterbrechung (Eskalationsstufe 2, mit `--demo` ab 10 s) spielt das Dashboard eine der beiden vorab mit ElevenLabs erzeugten Ansagen aus `public/audio/`, ohne Internet. Abgespielt wird mit `aplay` in einem eigenen Prozess, die Erkennung wartet nicht darauf. Auf unserem Pi laufen PipeWire und WirePlumber; Ton über Bluetooth ist mit `clio` noch nicht geprüft.
+Ab 20 s einer Unterbrechung (Eskalationsstufe 2, mit `--demo` ab 10 s) spielt das Dashboard eine der beiden vorab mit ElevenLabs erzeugten Ansagen aus `public/audio/`, ohne Internet. Abgespielt wird mit `aplay` in einem eigenen Prozess, die Erkennung wartet nicht darauf. Auf unserem Pi laufen PipeWire und WirePlumber; Ton über den Bose SoundLink Mini II wurde am 05.12.2026 geprüft, ohne mitgeschriebene Messwerte.
 
 Einmal pro Pi: Pakete installieren (`pipewire-alsa` leitet `aplay` an PipeWire weiter) und WirePlumber Bluetooth auch ohne lokale Anmeldung erlauben.
 
