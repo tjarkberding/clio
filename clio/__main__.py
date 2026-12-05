@@ -71,8 +71,9 @@ def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -
             status = companion.frame(now, present, yaw, closure, lowered)
             frames += 1
             if now - last_report >= REPORT_SECONDS:
-                line = describe(status, present, yaw, frames / (now - last_report))
-                print(f"{line}, {face.show_eyes(closure, lowered)}", flush=True)
+                fps = frames / (now - last_report)
+                lids = face.show_lids_and_tilt(closure, lowered)
+                print(f"{describe(status, present, yaw, fps)}, {lids}", flush=True)
                 last_report, frames = now, 0
             pixels = camera.read()
             now = time.monotonic()
@@ -84,7 +85,7 @@ def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -
 
 
 def describe(status, present: bool, yaw: float | None, fps: float) -> str:
-    """Anfang der Zeile zum Einstellen am Aufbau; die Kopfdrehung ist die rohe."""
+    """Zeile zum Einstellen am Aufbau ohne Lidschluss; die Kopfdrehung ist die rohe."""
     direction = status.working_direction_degrees
     return (
         f"Arbeitsrichtung {'wird gemessen' if direction is None else f'{direction:+.0f} Grad'}, "

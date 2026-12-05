@@ -68,7 +68,7 @@ def report_faces(camera, landmarker, seconds: float | None) -> None:
                 f"Gesicht: {answer:4}  ({frames_with_face}/{frames} Bildern, "
                 f"{frames / (now - last_report):.1f} Bilder/s)  "
                 f"Kopfdrehung {show(smoothed)} (roh {show(raw)}), "
-                f"{show_eyes(eye_closure(result), head_lowered(result))}",
+                f"{show_lids_and_tilt(eye_closure(result), head_lowered(result))}",
                 flush=True,
             )
             last_report, frames, frames_with_face = now, 0, 0
@@ -95,7 +95,7 @@ def eye_closure(result) -> float | None:
     return closure_score(result.face_blendshapes[0])
 
 
-def show_eyes(closure: float | None, lowered: float | None) -> str:
+def show_lids_and_tilt(closure: float | None, lowered: float | None) -> str:
     """Die Rohwerte hinter "Augen geschlossen" und "Kopf aufrecht"."""
     return (
         f"Lidschluss {'unbekannt' if closure is None else f'{closure:.2f}'}, "

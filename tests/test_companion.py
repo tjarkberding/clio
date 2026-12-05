@@ -3,7 +3,6 @@ import unittest
 from clio.companion import Companion
 from clio.console_companion_eyes import ConsoleCompanionEyes
 from clio.learning import Reason
-from clio.learning import Reason
 
 FPS = 15
 DESK = 5.0  # rohe Kopfdrehung beim Blick in die Arbeitsrichtung

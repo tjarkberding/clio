@@ -7,7 +7,7 @@ und MediaPipe.
 import math
 import statistics
 
-from .median import RecentValues
+from .recent_values import RecentValues
 
 # Startwerte, noch nicht am Aufbau geprüft (#13).
 # Ab diesem Lidschlusswert (0 offen bis 1 zu) gelten die Augen als geschlossen.

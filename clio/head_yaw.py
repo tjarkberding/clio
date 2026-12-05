@@ -8,7 +8,7 @@ import math
 import statistics
 from collections import deque
 
-from .median import RecentValues
+from .recent_values import RecentValues
 
 BEFORE_LOSS_VALUES = 5  # so viele zuletzt gesehene Winkel bleiben erhalten
 
