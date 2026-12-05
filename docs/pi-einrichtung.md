@@ -113,7 +113,8 @@ Am Pi geprüft am 05.12.2026 (ein Lauf, 65 s, eine Person, 15 Bilder/s):
 - Augen offen: Lidschluss 0,00 bis 0,28. Augen zu: 0,65 bis 0,79, bei `gesenkt` -11 bis -7 Grad.
 - Deutlich gesenkter Kopf: `gesenkt` +24 bis +34 Grad, Lidschluss 0,15 bis 0,28, keine Ablenkung.
 - Beim normalen Sitzen lag `gesenkt` zeitweise bei +7 bis +12 Grad, also nah an der Grenze.
-- **Nicht geprüft:** Die Augen waren nur etwa 7 s als geschlossen erkannt. Dass die Companion-Augen dadurch nach 10 s böse werden, ist am Pi noch nicht gesehen. Brille ist ungeprüft.
+- In diesem Lauf waren die Augen nur etwa 7 s als geschlossen erkannt. In einem weiteren Test wurden die Companion-Augen durch geschlossene Augen rot (am Aufbau gesehen, ohne Messwerte).
+- **Nicht geprüft:** Brille.
 
 Zum Nachprüfen mit `python -m clio` am echten Sitzabstand:
 
