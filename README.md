@@ -82,7 +82,7 @@ Start the dashboard on the Pi and set up the [camera and Python environment](doc
 python -m clio --dashboard-url http://127.0.0.1:8080
 ```
 
-On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. `scripts/clio.sh stop`, `status` and `logs` manage them. The services last until you stop them or reboot the Pi.
+On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. `scripts/clio.sh stop`, `status` and `logs` manage them. Step-by-step instructions (German): [docs/starten.md](docs/starten.md). The services last until you stop them or reboot the Pi.
 
 Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they differ from the defaults. You can also set `CLIO_DASHBOARD_URL` in the Companion's environment. Running `python -m clio` without a dashboard URL keeps the standalone hardware test.
 
