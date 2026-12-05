@@ -1,4 +1,4 @@
-"""Findet mit MediaPipe ein Gesicht im Live-Bild und meldet die rohe Kopfdrehung.
+"""Findet mit MediaPipe ein Gesicht im Live-Bild und meldet Kopflage und Lidschluss.
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio.face [--seconds 30]
 Strg+C beendet. Ausgegeben werden nur Zahlen, nie Bilder.
@@ -13,7 +13,8 @@ import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
 
 from clio.camera import open_camera
-from clio.head_yaw import YawSmoother, matrix_yaw_degrees
+from clio.eyes import closure_score
+from clio.head_yaw import YawSmoother, matrix_lowered_degrees, matrix_yaw_degrees
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "face_landmarker.task"
 REPORT_SECONDS = 0.5
@@ -40,12 +41,13 @@ def create_landmarker() -> vision.FaceLandmarker:
         base_options=BaseOptions(model_asset_path=str(MODEL)),
         running_mode=vision.RunningMode.VIDEO,
         output_facial_transformation_matrixes=True,
+        output_face_blendshapes=True,
     )
     return vision.FaceLandmarker.create_from_options(options)
 
 
 def report_faces(camera, landmarker, seconds: float | None) -> None:
-    """Meldet etwa jede halbe Sekunde Gesicht, Kopfdrehung und Bildrate."""
+    """Meldet etwa jede halbe Sekunde Gesicht, Kopflage, Lidschluss und Bildrate."""
     smoother = YawSmoother()
     start = last_report = time.monotonic()
     timestamp_ms = -1
@@ -65,7 +67,8 @@ def report_faces(camera, landmarker, seconds: float | None) -> None:
             print(
                 f"Gesicht: {answer:4}  ({frames_with_face}/{frames} Bildern, "
                 f"{frames / (now - last_report):.1f} Bilder/s)  "
-                f"Kopfdrehung {show(smoothed)} (roh {show(raw)})",
+                f"Kopfdrehung {show(smoothed)} (roh {show(raw)}), "
+                f"{show_eyes(eye_closure(result), head_lowered(result))}",
                 flush=True,
             )
             last_report, frames, frames_with_face = now, 0, 0
@@ -76,6 +79,28 @@ def head_yaw(result) -> float | None:
     if not result.facial_transformation_matrixes:
         return None
     return matrix_yaw_degrees(result.facial_transformation_matrixes[0])
+
+
+def head_lowered(result) -> float | None:
+    """Ungeglättete Neigung eines Bildes; None ohne erkanntes Gesicht."""
+    if not result.facial_transformation_matrixes:
+        return None
+    return matrix_lowered_degrees(result.facial_transformation_matrixes[0])
+
+
+def eye_closure(result) -> float | None:
+    """Ungeglätteter Lidschlusswert eines Bildes; None ohne erkanntes Gesicht."""
+    if not result.face_blendshapes:
+        return None
+    return closure_score(result.face_blendshapes[0])
+
+
+def show_eyes(closure: float | None, lowered: float | None) -> str:
+    """Die Rohwerte hinter "Augen geschlossen" und "Kopf aufrecht"."""
+    return (
+        f"Lidschluss {'unbekannt' if closure is None else f'{closure:.2f}'}, "
+        f"gesenkt {show(lowered)}"
+    )
 
 
 def show(yaw: float | None) -> str:

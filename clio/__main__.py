@@ -1,4 +1,4 @@
-"""Der Companion im Live-Bild: Kopf wegdrehen oder Weggehen macht die Companion-Augen böse.
+"""Der Companion im Live-Bild: Wegdrehen, Weggehen oder Augen zu machen die Companion-Augen böse.
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60]
 Strg+C beendet. Die Companion-Augen erscheinen auf den Displays und als Text;
@@ -65,11 +65,14 @@ def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -
             # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
             timestamp_ms = max(timestamp_ms + 1, int((now - start) * 1000))
             present = is_present(pose_model.detect_for_video(image, timestamp_ms).pose_landmarks)
-            yaw = face.head_yaw(face_model.detect_for_video(image, timestamp_ms))
-            status = companion.frame(now, present, yaw)
+            found = face_model.detect_for_video(image, timestamp_ms)
+            yaw = face.head_yaw(found)
+            closure, lowered = face.eye_closure(found), face.head_lowered(found)
+            status = companion.frame(now, present, yaw, closure, lowered)
             frames += 1
             if now - last_report >= REPORT_SECONDS:
-                print(describe(status, present, yaw, frames / (now - last_report)), flush=True)
+                line = describe(status, present, yaw, frames / (now - last_report))
+                print(f"{line}, {face.show_eyes(closure, lowered)}", flush=True)
                 last_report, frames = now, 0
             pixels = camera.read()
             now = time.monotonic()
@@ -81,7 +84,7 @@ def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -
 
 
 def describe(status, present: bool, yaw: float | None, fps: float) -> str:
-    """Eine Zeile zum Einstellen am Aufbau; die Kopfdrehung ist die rohe."""
+    """Anfang der Zeile zum Einstellen am Aufbau; die Kopfdrehung ist die rohe."""
     direction = status.working_direction_degrees
     return (
         f"Arbeitsrichtung {'wird gemessen' if direction is None else f'{direction:+.0f} Grad'}, "
