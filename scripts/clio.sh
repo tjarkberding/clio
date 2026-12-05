@@ -28,7 +28,7 @@ run() {  # Name, dann der Befehl
         -p Restart=on-failure -p RestartSec=3s -E PYTHONUNBUFFERED=1 -E TZ=Europe/Berlin \
         -E CLIO_HOST=127.0.0.1 -E CLIO_PORT="$PORT" -E CLIO_TRACKING=companion \
         -E CLIO_PUBLIC_DIR="$ROOT/public" \
-        -E CLIO_DATA_DIR="$DATA" -E CLIO_LOCAL_AUDIO="${CLIO_LOCAL_AUDIO:-0}" \
+        -E CLIO_DATA_DIR="$DATA" -E CLIO_LOCAL_AUDIO="${CLIO_LOCAL_AUDIO:-1}" \
         -E CLIO_ALSA_DEVICE="${CLIO_ALSA_DEVICE:-default}" "$@"
 }
 

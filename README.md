@@ -42,7 +42,7 @@ During a focus block, Clio speaks once per distraction when it reaches the secon
 
 ## Push-to-talk on Raspberry Pi 5
 
-Connect a momentary button between an unused GPIO and ground. The default is **BCM GPIO 17** (header pin 11) and GND (for example, pin 9). Clio uses the Pi's internal pull-up. Connect a Linux ALSA microphone and speaker. A USB microphone or USB audio adapter is sufficient.
+Connect a momentary button between an unused GPIO and ground. The default is **BCM GPIO 17** (header pin 11) and GND (for example, pin 9). The Companion's red LED also uses GPIO 17, so wire the button elsewhere and set `CLIO_PTT_GPIO` when you use both. Clio uses the Pi's internal pull-up. Connect a Linux ALSA microphone and speaker. A USB microphone or USB audio adapter is sufficient.
 
 On the Pi, use `gpiodetect` to find the header GPIO chip labeled `pinctrl-rp1`. Set `CLIO_GPIO_CHIP` in `.env` if it differs from `/dev/gpiochip0`. Use `stat -c '%g' /dev/gpiochip0` with that device path to get the numeric group for `CLIO_GPIO_GID`. Set `CLIO_PTT_GPIO` if you wired another BCM pin. Use `arecord -L` to find the ALSA input name for `CLIO_ALSA_MIC`. Try `default` or a `plughw:` device so ALSA can convert the recording to 24 kHz. Playback uses the speaker settings above.
 
@@ -82,7 +82,7 @@ Start the dashboard on the Pi and set up the [camera and Python environment](doc
 python -m clio --dashboard-url http://127.0.0.1:8080
 ```
 
-On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. `scripts/clio.sh stop`, `status` and `logs` manage them. Step-by-step instructions (German): [docs/starten.md](docs/starten.md). The services last until you stop them or reboot the Pi.
+On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. Spoken reminders play on the Pi's default audio output unless you set `CLIO_LOCAL_AUDIO=0`, and the red LED on GPIO 17 lights up at the third escalation level ([hardware setup](docs/pi-einrichtung.md#rotes-licht)). `scripts/clio.sh stop`, `status` and `logs` manage them. Step-by-step instructions (German): [docs/starten.md](docs/starten.md). The services last until you stop them or reboot the Pi.
 
 Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they differ from the defaults. You can also set `CLIO_DASHBOARD_URL` in the Companion's environment. Running `python -m clio` without a dashboard URL keeps the standalone hardware test.
 

@@ -46,7 +46,7 @@ Pitch: „Ein Lernbegleiter, der merkt, wann du wirklich lernst, ohne dass ein B
 ## Implementation Decisions
 
 **Plattform**
-- Raspberry Pi 5 (8 GB), Luxonis OAK-D-LITE-AF (USB, 69° horizontal, ADR 0005), zwei Joy-it-Displays 1,8" (SPI, 128×160, ein Companion-Auge je Display), Lautsprecher, rote LED, ein Button.
+- Raspberry Pi 5 (8 GB), Luxonis OAK-D-LITE-AF (USB, 69° horizontal, ADR 0005), zwei Joy-it-Displays 1,8" (SPI, 128×160, ein Companion-Auge je Display), Bluetooth-Lautsprecher, rote LED, ein Button.
 - Die Displays belegen GPIO 8, 10, 11, 18 und 20 bis 25 (Verkabelung in `docs/pi-einrichtung.md`); LED und Button brauchen andere Pins.
 - Der Companion steht auf dem Schreibtisch mit Sicht auf Gesicht und Oberkörper.
 - Alles in Python (ADR 0004). Die Erkennung nutzt das MediaPipe-Paket (`mediapipe==1.3.0`), die Kamera wird über `depthai` angebunden. Sie dient nur als Farbkamera, die Erkennung läuft auf dem Pi.
@@ -111,7 +111,7 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 - Pose und Gesicht zusammen schaffen 15 Bilder/s, so viel wie die Kamera liefert (Pi, 05.12.2026). Mit der Handysuche auf jedem 5. Bild reichte die Bildrate am Pi (05.12.2026, noch ohne Lidschluss, ohne mitgeschriebene Werte); eine Suche dauert etwa 90 ms. Auch zusammen mit dem Lidschluss reichte sie.
 - Stromversorgung der Kamera über USB prüfen (Netzteil des Pi, notfalls Y-Adapter oder aktiver USB-3-Hub).
 - USB-3-Kabel (USB-C) für die Kamera prüfen: Bisher lief sie nur mit USB 2.
-- Der Pi 5 hat keine Klinkenbuchse: Der Lautsprecher braucht USB, Bluetooth, HDMI oder einen I2S-DAC.
+- Die Ansage geht über einen Bluetooth-Lautsprecher (der Pi 5 hat keine Klinkenbuchse). Verbindung vor der Demo prüfen.
 - Ohne `dtoverlay=spi1-1cs` in `/boot/firmware/config.txt` braucht das rechte Display etwa 6 s je Bild und hält dabei alles an.
 - Wird keine Pose erkannt, gilt die Person als abwesend, nicht als unbekannt. Beim tiefen Beugen stand am Pi einmal etwa 4 s `anwesend: nein`.
 - Handy auf dem Tisch oder zurückgelehnte Person können außerhalb des Bildes liegen. Das Handy auf dem Tisch lag am echten Platz im Bild (05.12.2026); nach jedem Umstellen der Kamera neu prüfen.

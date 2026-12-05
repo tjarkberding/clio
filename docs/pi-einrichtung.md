@@ -20,7 +20,7 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-`--system-site-packages` braucht das Display: Es nutzt die Systempakete `python3-rpi-lgpio` und `python3-spidev` (auf unserem Pi installiert). Per pip lässt sich `lgpio` dort nicht bauen, weil `swig` fehlt. Eine schon vorhandene Umgebung stellt man in `.venv/pyvenv.cfg` mit `include-system-site-packages = true` um und installiert danach die Anforderungen erneut.
+`--system-site-packages` brauchen die Displays und das rote Licht: Sie nutzen die Systempakete `python3-rpi-lgpio`, `python3-spidev` und `python3-gpiozero` (auf unserem Pi installiert). Per pip lässt sich `lgpio` dort nicht bauen, weil `swig` fehlt. Eine schon vorhandene Umgebung stellt man in `.venv/pyvenv.cfg` mit `include-system-site-packages = true` um und installiert danach die Anforderungen erneut.
 
 Auf dem Pi geprüft am 05.12.2026: Python 3.13.5, `mediapipe` 1.3.0, `depthai` 3.13.0 und NumPy 2.5.5 laufen zusammen in einer Umgebung.
 
@@ -77,7 +77,7 @@ Etwa jede Sekunde erscheinen Bilder mit Fund, Bildrate, Rechenzeit sowie zum sic
 
 ## 7. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
 
-Braucht die drei Modelle aus Schritt 3, 5 und 6 und die [Displays](#displays-mit-den-companion-augen).
+Braucht die drei Modelle aus Schritt 3, 5 und 6, die [Displays](#displays-mit-den-companion-augen) und für Eskalationsstufe 3 das [rote Licht](#rotes-licht). Die [Ansage](#ansage-über-bluetooth) spielt nur zusammen mit dem Dashboard, siehe [starten.md](starten.md).
 
 ```bash
 .venv/bin/python -m clio
@@ -176,6 +176,50 @@ Probe ohne Kamera, mit simulierter Ablenkung:
 ```
 
 Die Companion-Augen sind ruhig (blau), nach 15 s böse (rot) und nach 20 s wieder ruhig. Nach 25 s endet das Programm. Das Display wird beim Programmende dunkel. Erscheinen Rot und Blau vertauscht oder ist das Bild verschoben, in `clio/display.py` bei `st7735` `bgr=True` beziehungsweise `h_offset` und `v_offset` setzen.
+
+## Rotes Licht
+
+Eine RGB-LED mit gemeinsamer Masse: Rot an GPIO 17, Grün an GPIO 27, Blau an GPIO 5. Clio nutzt nur Rot (`clio/red_light.py`); es leuchtet ab 40 s einer Unterbrechung (Eskalationsstufe 3, mit `--demo` ab 20 s) und geht bei der Rückkehr aus. Am Pi geprüft am 05.12.2026, ohne mitgeschriebene Messwerte.
+
+Hält ein anderes Programm den Pin, meldet Clio `Kein rotes Licht` und läuft ohne weiter. Auf unserem Pi tut das ein laufendes `~/oak/led_on.py` (Testskript, nicht Teil des Repos); vor dem Beenden im Team absprechen:
+
+```bash
+pkill -f led_on.py
+```
+
+GPIO 17 ist auch die Vorgabe für den Push-to-talk-Button ([README](../README.md#push-to-talk-on-raspberry-pi-5)). Wer beides nutzt, steckt den Button an einen anderen Pin und setzt `CLIO_PTT_GPIO`.
+
+## Ansage über Bluetooth
+
+Ab 20 s einer Unterbrechung (Eskalationsstufe 2, mit `--demo` ab 10 s) spielt das Dashboard eine der beiden vorab mit ElevenLabs erzeugten Ansagen aus `public/audio/`, ohne Internet. Abgespielt wird mit `aplay` in einem eigenen Prozess, die Erkennung wartet nicht darauf. Auf unserem Pi laufen PipeWire und WirePlumber; Ton über den Bose SoundLink Mini II wurde am 05.12.2026 geprüft, ohne mitgeschriebene Messwerte.
+
+Einmal pro Pi: Pakete installieren (`pipewire-alsa` leitet `aplay` an PipeWire weiter) und WirePlumber Bluetooth auch ohne lokale Anmeldung erlauben.
+
+```bash
+sudo apt install pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth pipewire-alsa
+mkdir -p ~/.config/wireplumber/wireplumber.conf.d
+printf 'wireplumber.profiles = {\n  main = {\n    monitor.bluez.seat-monitoring = disabled\n  }\n}\n' > ~/.config/wireplumber/wireplumber.conf.d/50-bluetooth-headless.conf
+systemctl --user restart pipewire pipewire-pulse wireplumber
+```
+
+Lautsprecher koppeln (einmal je Lautsprecher, bei uns ein Bose SoundLink Mini II): Vom Handy trennen, in den Kopplungsmodus versetzen, dann `bluetoothctl` starten und dort nacheinander eingeben. `XX:XX:XX:XX:XX:XX` ist die Adresse, die beim Suchen neben dem Namen erscheint.
+
+```text
+scan on
+pair XX:XX:XX:XX:XX:XX
+trust XX:XX:XX:XX:XX:XX
+connect XX:XX:XX:XX:XX:XX
+scan off
+quit
+```
+
+Nach einem Neustart oder Ausschalten genügt meist `bluetoothctl connect XX:XX:XX:XX:XX:XX`. Probe ohne Kamera, im Verzeichnis des Repos:
+
+```bash
+aplay -D default public/audio/refocus.wav
+```
+
+`wpctl status` zeigt unter *Sinks*, wohin der Ton geht; ohne verbundenen Lautsprecher steht dort nur `Dummy Output`. Die Box am besten am Strom lassen, damit sie sich nicht abschaltet.
 
 ## Wenn es nicht geht
 

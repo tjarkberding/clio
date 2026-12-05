@@ -200,7 +200,8 @@ class DashboardLink:
         return EyePhase.ATTENTIVE
 
     def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
-        self._eyes.report_level(self._escalation_level())
+        # Ist der Companion deaktiviert, bleiben auch die Ausgaben aus.
+        self._eyes.report_level(self._escalation_level() if self._active else 0)
         phase = self._eye_phase(now)
         if not self._active:
             self._eyes.show_phase(None)

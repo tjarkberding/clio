@@ -151,6 +151,16 @@ class DashboardLinkTest(unittest.TestCase):
             self.assertEqual(dashboard.reports[-1]["reason"], "phone")
             eyes.report_level.assert_called_with(1)
 
+    def test_a_deactivated_companion_reports_no_level_to_the_outputs(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 3)
+            dashboard.play(3.1, 45, yaw=50)
+            dashboard.eyes.report_level.assert_called_with(3)
+
+            dashboard.active = False
+            dashboard.play(45.1, 46, yaw=50)
+            dashboard.eyes.report_level.assert_called_with(0)
+
     def test_phone_timing_resets_on_a_negative_frame_and_waits_for_a_new_positive_sample(self):
         with Dashboard() as dashboard:
             dashboard.play(0, 0.5)
@@ -235,6 +245,7 @@ class Dashboard:
         self.follow_face = followFace
         self.block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
         self.timer = "focus"
+        self.active = True
         self.reports = []
         self.eyes = Mock()
         self.ended = Mock()
@@ -266,7 +277,7 @@ class Dashboard:
                        "timer": {"phase": self.timer}}
         else:
             self.reports.append(json.loads(request.data))
-            payload = {"tracking": True, "active": True, "block": self.block}
+            payload = {"tracking": True, "active": self.active, "block": self.block}
         return io.BytesIO(json.dumps(payload).encode())
 
 

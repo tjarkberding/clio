@@ -9,6 +9,7 @@ So startest du den Companion samt Dashboard auf dem Pi. Alle Befehle laufen in P
 - Pi am Strom, mit Internet; Kamera an einem blauen USB-Port, Displays angeschlossen.
 - Tailscale läuft auf dem Laptop. Ohne Tailscale: [LAN-Kabel](pi-zugang.md#ohne-tailscale-lan-kabel), dann `clio@clio.local` statt der Adresse.
 - Im Team absprechen: Die Kamera kann nur ein Programm gleichzeitig verwenden.
+- Bluetooth-Lautsprecher einschalten, am Strom lassen und [verbinden](pi-einrichtung.md#ansage-über-bluetooth).
 
 ## 1. Starten
 
@@ -38,7 +39,7 @@ Im Dashboard **Start focus** drücken und dabei 3 Sekunden in die Arbeitsrichtun
 | --- | --- | --- |
 | böse Companion-Augen | 10 s | 5 s |
 | Ansage (nur mit Lautsprecher) | 20 s | 10 s |
-| Eskalationsstufe 3 (rotes Licht gibt es noch nicht) | 40 s | 20 s |
+| rotes Licht | 40 s | 20 s |
 
 Länge von Lernblock und Pause stellst du im Dashboard unter *Pomodoro* ein, auch bei `--demo`.
 
@@ -82,10 +83,5 @@ ssh -i $env:USERPROFILE\.ssh\clio_pi -o IdentitiesOnly=yes clio@100.118.14.120 "
 | `connect failed: Connection refused` im Fenster aus Schritt 2 | Auf dem Pi läuft kein Dashboard: Schritt 1. |
 | `Address already in use` bei Schritt 2 | Die Weiterleitung läuft schon in einem anderen Fenster. |
 | `Pi disconnected` | Der Companion läuft nicht: `logs` ansehen. Oft belegt ein anderes Programm die Kamera, siehe [pi-einrichtung.md](pi-einrichtung.md#wenn-es-nicht-geht). |
-| Keine Ansage | Der Start oben spielt keinen Ton am Pi. Mit USB-Lautsprecher: Befehl unten. |
-
-Ansagen über einen Lautsprecher am Pi (Gerätename aus `aplay -L`; noch nicht am Pi geprüft):
-
-```powershell
-ssh -i $env:USERPROFILE\.ssh\clio_pi -o IdentitiesOnly=yes clio@100.118.14.120 "CLIO_LOCAL_AUDIO=1 CLIO_ALSA_DEVICE=default ~/clio/scripts/clio.sh start"
-```
+| Keine Ansage | Lautsprecher nicht [verbunden](pi-einrichtung.md#ansage-über-bluetooth), oder im Dashboard ist *Silent mode* an. |
+| Kein rotes Licht | `logs` ansehen: Hält ein anderes Programm den Pin, siehe [pi-einrichtung.md](pi-einrichtung.md#rotes-licht). |

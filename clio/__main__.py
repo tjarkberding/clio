@@ -2,7 +2,8 @@
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60] [--demo] [--phone-every 5]
 Alle Zeiten und Schwellen zeigt python -m clio --help.
-Die Lerneinheit beginnt mit dem ersten Bild, Strg+C beendet sie. Die Companion-Augen erscheinen auf den Displays und als Text;
+Die Lerneinheit beginnt mit dem ersten Bild, Strg+C beendet sie. Die Companion-Augen erscheinen auf den Displays und als Text,
+ab der dritten Eskalationsstufe leuchtet das rote Licht. Die Ansage spielt das Dashboard (clio.server);
 Kamerabilder werden nie ausgegeben.
 """
 
@@ -24,6 +25,7 @@ from clio.learning import Reason
 from clio.learning_unit import Command, Phase
 from clio.options import add_arguments, settings_from
 from clio.presence import is_present
+from clio.red_light import RedLight, open_red_light
 
 REPORT_SECONDS = 1.0
 PHASE_NAMES = {Phase.LEARNING_BLOCK: "Lernblock", Phase.PAUSE: "Pause", Phase.ENDED: "beendet"}
@@ -58,17 +60,18 @@ def main() -> None:
         pose.create_landmarker() as pose_model,
         phone.create_detector() as phone_detector,
     ):
-        with open_display() as show, open_camera() as camera:
+        with open_display() as show, open_camera() as camera, open_red_light() as red_light:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             if settings.working_direction_degrees is None:
                 print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
-            companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show, animated=SPI1.exists()))
+            displays = CompanionEyes(show, animated=SPI1.exists())
+            outputs = AllOutputs(ConsoleCompanionEyes(), displays, red_light)
             if args.dashboard_url:
-                companion = DashboardLink(args.dashboard_url, companion_eyes, settings,
+                companion = DashboardLink(args.dashboard_url, outputs, settings,
                                           args.closed_score, args.max_lowered, print_summary)
                 print("Fokus im Dashboard starten.", flush=True)
             else:
-                companion = Companion(companion_eyes, settings, args.closed_score, args.max_lowered)
+                companion = Companion(outputs, settings, args.closed_score, args.max_lowered)
             run(
                 camera,
                 face_model,
@@ -87,21 +90,24 @@ def positive_int(text: str) -> int:
     return value
 
 
-class AllCompanionEyes:
-    """Gibt die Eskalationsstufe an mehrere Ausgaben der Companion-Augen weiter."""
+class AllOutputs:
+    """Gibt die Eskalationsstufe an Companion-Augen und rotes Licht weiter."""
 
-    def __init__(self, console, displays: CompanionEyes) -> None:
+    def __init__(self, console, displays: CompanionEyes, red_light: RedLight) -> None:
         self._console = console
         self._displays = displays
+        self._red_light = red_light
         self._phase: EyePhase | None = None
 
     def update(self, escalation_level: int) -> None:
         self._console.update(escalation_level)
         self._displays.update(escalation_level)
+        self._red_light.update(escalation_level)
 
     def report_level(self, escalation_level: int) -> None:
-        """Nur als Text; im Dashboard-Modus zeigen die Displays Phasen."""
+        """Wie update, aber ohne die Displays: im Dashboard-Modus zeigen sie Phasen."""
         self._console.update(escalation_level)
+        self._red_light.update(escalation_level)
 
     def set_face_art(self, face_art: str) -> None:
         self._displays.set_face_art(face_art)
