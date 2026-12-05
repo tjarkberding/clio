@@ -76,7 +76,7 @@
     return face;
   }
 
-  window.buildClioModel = function buildClioModel(stage) {
+  window.buildClioModel = function buildClioModel(stage, fixed = false) {
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = T.SRGBColorSpace;
@@ -85,7 +85,7 @@
     const overlay = new T.CSS3DRenderer();
     overlay.domElement.className = 'model-overlay';
     stage.append(renderer.domElement, overlay.domElement);
-    stage.insertAdjacentHTML('beforeend', '<p class="model-hint" aria-hidden="true">Drag to turn</p>');
+    if (!fixed) stage.insertAdjacentHTML('beforeend', '<p class="model-hint" aria-hidden="true">Drag to turn</p>');
 
     const scene = new T.Scene();
     const cssScene = new T.Scene();
@@ -139,7 +139,7 @@
       overlay.setSize(width, height);
       camera.aspect = width / height;
       const half = Math.tan((FOV * Math.PI) / 360);
-      distance = Math.max(190 * 1.3 / (2 * half * camera.aspect), 175 * 1.3 / (2 * half)) + 50;
+      distance = Math.max(190 * (fixed ? 1.08 : 1.3) / (2 * half * camera.aspect), 175 * (fixed ? 1.08 : 1.3) / (2 * half)) + 50;
       camera.position.set(0, 0, distance);
       camera.updateProjectionMatrix();
       dirty = true;
@@ -147,6 +147,7 @@
     new ResizeObserver(fit).observe(stage);
     fit();
 
+    if (!fixed) {
     stage.addEventListener('pointerdown', (event) => {
       drag = { x: event.clientX, y: event.clientY };
       stage.setPointerCapture?.(event.pointerId);
@@ -169,6 +170,7 @@
     };
     stage.addEventListener('pointerup', release);
     stage.addEventListener('pointercancel', release);
+    }
 
     const normal = new T.Vector3();
     const toCamera = new T.Vector3();
@@ -202,6 +204,12 @@
       overlay.render(cssScene, camera);
     };
     requestAnimationFrame(frame);
+    if (fixed) {
+      // The logo: always awake, always focused (yellow eyes with the star iris), never reacting.
+      face.dataset.eyePhase = 'attentive';
+      face.dataset.active = 'on';
+      return null;
+    }
     return face;
   };
 })();

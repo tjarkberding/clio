@@ -39,9 +39,10 @@ const dateLabel = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric'
 
 const settingsControls = findAll('[data-setting]');
 const timerButtons = findAll('[data-timer-action]');
-const modelFaces = findAll('[data-model]').map((stageElement) => window.buildClioModel(stageElement));
-const faces = [...findAll('[data-face]'), ...modelFaces];
-const previewFace = modelFaces[findAll('[data-model]').indexOf(find('#preview-stage'))];
+const modelStages = findAll('[data-model]');
+const modelFaces = modelStages.map((stageElement) => window.buildClioModel(stageElement, stageElement.dataset.model === 'fixed'));
+const faces = [...findAll('[data-face]'), ...modelFaces.filter(Boolean)];
+const previewFace = modelFaces[modelStages.indexOf(find('#preview-stage'))];
 const form = find('#focus-form');
 const timingFields = [...form.querySelectorAll('input')];
 const wakeForm = find('#wake-form');
