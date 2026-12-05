@@ -18,3 +18,5 @@ class Observation:
     eyes_closed: bool | None = None
     head_upright: bool | None = None
     gaze_away: bool | None = None  # optional: Blick abgewandt
+    # Nur ohne erkanntes Gesicht: rohe Kopfdrehung der letzten Bilder, auf denen es zu sehen war.
+    head_yaws_before_loss_degrees: tuple[float, ...] | None = None

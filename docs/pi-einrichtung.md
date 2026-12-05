@@ -59,6 +59,28 @@ Etwa jede Sekunde erscheinen Bildrate, Rechenzeit der Erkennung sowie Nase, Ohre
 
 Gemessen am 05.12.2026 auf dem Pi (45 s, eine Person, nur Pose, Kamera an USB 2): im Mittel 14,9 Bilder/s, Erkennung meist 27 bis 30 ms je Bild.
 
+## 6. Durchstich: Kopf wegdrehen macht die Companion-Augen böse
+
+Braucht beide Modelle aus Schritt 3 und 5 und die [Displays](#displays-mit-den-companion-augen).
+
+```bash
+.venv/bin/python -m clio
+```
+
+In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+
+Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
+
+- Wegdrehen nach links macht die Companion-Augen nach 10 s böse, Zurückdrehen macht sie ruhig.
+- Gesenkter Kopf und kurze Blicke zur Seite lösen nichts aus.
+- **Wegdrehen nach rechts wird bei diesem Aufbau meist nicht erkannt.** In einer Messung mit langsamem Drehen ging das Gesicht etwa 55 bis 60 Grad rechts von der Kamera verloren. Bei Arbeitsrichtung -26 Grad blieb nur ein Fenster von etwa 20 bis 30 Grad; weiter gedreht gilt die Kopfdrehung als unbekannt. Nach links wurde das Gesicht bis mindestens +50 Grad erkannt.
+
+Abhilfe wäre eine Kamera möglichst in Arbeitsrichtung (Arbeitsrichtung nahe 0), das ist nicht nachgeprüft. Für die Demo mit diesem Aufbau nach links wegschauen.
+
+Späterer Lauf mit Displays (Arbeitsrichtung -14 Grad): Mäßiges Wegdrehen nach rechts (etwa -50 Grad) machte die Companion-Augen böse. Ganz über die Schulter nach rechts ging das Gesicht verloren, die Companion-Augen blieben ruhig.
+
+Mit ADR 0006 (zwei der letzten fünf Bilder), Arbeitsrichtung -20 Grad, eine Person: Mäßig rechts, ganz rechts und ganz links machten die Companion-Augen auf den Displays jeweils nach 10 s böse, Zurückdrehen machte sie ruhig. Das ersetzt die Einschränkung beim Wegdrehen nach rechts aus den früheren Läufen. Tiefes Lesen, auch direkt nach einem kurzen Seitenblick, löste live nichts aus. Das Gesicht ging dabei aber nicht längere Zeit verloren; der Fehlalarm, den ADR 0006 in Kauf nimmt, ist also nicht ausgeschlossen. Beim tiefen Beugen stand einmal für etwa 4 s `anwesend: nein`; ab 10 s zählte das als Abwesenheit.
+
 ## Kopfdrehung
 
 `clio.face` gibt die rohe Kopfdrehung mit aus: 0 zur Kamera, zur eigenen linken Seite positiv, geglättet mit dem Median der letzten 0,5 s. Ohne erkanntes Gesicht ist sie unbekannt.
@@ -71,7 +93,7 @@ Sie kommt aus der Kopflage des Gesichtsmodells, nicht aus den Pose-Ohrpunkten (V
 | Kopf gesenkt | -5 Grad (früherer Lauf: bis etwa -27) | -4 Grad, Streuung etwa 3 Grad |
 | sehr weit nach links | kurz +25 Grad | kein Gesicht, unbekannt |
 
-Eine normale Drehung nach links funktioniert laut Handtest; Zahlen dazu gibt es nicht. Wer so weit dreht, dass das Gesicht nicht mehr erkannt wird, gilt als unbekannt und damit nicht als abgelenkt.
+Eine normale Drehung nach links funktioniert laut Handtest; Zahlen dazu gibt es nicht. Wer so weit dreht, dass das Gesicht nicht mehr erkannt wird, hat eine unbekannte Kopfdrehung. War er unmittelbar davor weggedreht und ist noch anwesend, zählt er weiter als abgelenkt (ADR 0006). Die Messungen weiter oben stammen von vor dieser Regel.
 
 Beide Modelle zusammen: 15 Bilder/s, Pose 27 ms, Gesicht 17 ms je Bild.
 

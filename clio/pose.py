@@ -31,19 +31,24 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Pose-Punkte im Live-Bild ausgeben")
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
     seconds = parser.parse_args().seconds
-    if not MODEL.is_file():
-        sys.exit(f"Modell fehlt: {MODEL} (siehe docs/pi-einrichtung.md)")
-    options = vision.PoseLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=str(MODEL)),
-        running_mode=vision.RunningMode.VIDEO,
-    )
-    with vision.PoseLandmarker.create_from_options(options) as landmarker:
+    with create_landmarker() as landmarker:
         with open_camera() as camera:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             try:
                 report_pose(camera, landmarker, seconds)
             except KeyboardInterrupt:
                 pass
+
+
+def create_landmarker() -> vision.PoseLandmarker:
+    """Das Pose-Modell für das Live-Bild; beendet das Programm, wenn es fehlt."""
+    if not MODEL.is_file():
+        sys.exit(f"Modell fehlt: {MODEL} (siehe docs/pi-einrichtung.md)")
+    options = vision.PoseLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=str(MODEL)),
+        running_mode=vision.RunningMode.VIDEO,
+    )
+    return vision.PoseLandmarker.create_from_options(options)
 
 
 def report_pose(camera, landmarker, seconds: float | None) -> None:

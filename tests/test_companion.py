@@ -1,0 +1,136 @@
+import unittest
+
+from clio.companion import Companion
+from clio.console_companion_eyes import ConsoleCompanionEyes
+
+FPS = 15
+DESK = 5.0  # rohe Kopfdrehung beim Blick in die Arbeitsrichtung
+AWAY = 50.0
+
+
+class Scene:
+    """Spielt Kamerabilder mit simulierter Zeit ab."""
+
+    def __init__(self):
+        self.companion_eyes = ConsoleCompanionEyes(write=lambda line: None)
+        self.companion = Companion(0.0, self.companion_eyes)
+        self.frames = 0
+        self.status = None
+        self.was_angry = False
+
+    def play(self, seconds, yaw, present=True):
+        for _ in range(round(seconds * FPS)):
+            self.status = self.companion.frame(self.frames / FPS, present, yaw)
+            self.was_angry = self.was_angry or self.companion_eyes.angry
+            self.frames += 1
+
+
+class CompanionTest(unittest.TestCase):
+    def setUp(self):
+        self.scene = Scene()
+        self.scene.play(4, DESK)  # die ersten 3 s legen die Arbeitsrichtung fest
+
+    def test_turning_away_for_more_than_ten_seconds_makes_the_companion_eyes_angry(self):
+        self.scene.play(9.5, AWAY)
+        self.assertFalse(self.scene.companion_eyes.angry)
+
+        self.scene.play(1.5, AWAY)
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_turning_back_calms_the_companion_eyes(self):
+        self.scene.play(12, AWAY)
+        self.scene.play(0.5, DESK)
+
+        self.assertFalse(self.scene.companion_eyes.angry)
+
+    def test_lowered_head_alone_does_nothing(self):
+        # Gesenkter Kopf: Drehung auf dem Pi etwa -4 Grad neben geradeaus.
+        self.scene.play(30, DESK - 4)
+        # Ganz tief gesenkt: kein Gesicht mehr, Drehung unbekannt.
+        self.scene.play(30, None)
+
+        self.assertFalse(self.scene.was_angry)
+        # Nichts abgezogen: Lernzeit ist die Zeit bis zum letzten Bild.
+        self.assertEqual(self.scene.status.learning_time, (self.scene.frames - 1) / FPS)
+
+    def test_single_outliers_do_not_trigger(self):
+        for _ in range(20):
+            self.scene.play(1, DESK)
+            self.scene.play(1 / FPS, AWAY)
+
+        self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_single_outliers_do_not_calm_angry_companion_eyes(self):
+        self.scene.play(12, AWAY)
+        self.scene.play(1 / FPS, DESK)
+        self.scene.play(1, AWAY)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_turning_so_far_that_the_face_is_lost_makes_the_companion_eyes_angry(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(10, None)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_lost_face_stays_turned_until_it_reappears_in_the_working_direction(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(30, None)
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+        self.scene.play(0.5, DESK)
+        self.assertFalse(self.scene.companion_eyes.angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_flickering_presence_does_not_forget_the_turned_head(self):
+        self.scene.play(1, AWAY)
+        for _ in range(4):
+            self.scene.play(3, None)  # länger als die erlaubte Lücke
+            self.scene.play(0.2, None, present=False)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_face_lost_after_turning_back_does_nothing(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(1, DESK)
+        self.scene.play(30, None)
+
+        self.assertFalse(self.scene.was_angry)
+
+    def test_lost_face_without_anyone_present_is_not_a_turned_head(self):
+        self.scene.play(1, AWAY)
+        self.scene.play(30, None, present=None)
+
+        self.assertFalse(self.scene.was_angry)
+
+    def test_quick_turn_that_loses_the_face_at_once_makes_the_companion_eyes_angry(self):
+        # Zügig über die Schulter: nur zwei weggedrehte Bilder, dann kein Gesicht mehr.
+        self.scene.play(2 / FPS, AWAY)
+        self.scene.play(11, None)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_two_of_the_last_five_frames_with_a_face_are_enough(self):
+        # Das Gesicht flackert beim Wegdrehen: weggedrehte Bilder nicht direkt nacheinander.
+        for yaw in (AWAY, DESK, DESK, DESK, AWAY):
+            self.scene.play(1 / FPS, yaw)
+        self.scene.play(11, None)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_a_single_outlier_before_the_face_is_lost_does_nothing(self):
+        self.scene.play(1 / FPS, AWAY)
+        self.scene.play(30, None)
+
+        self.assertFalse(self.scene.was_angry)
+
+    def test_finishing_calms_the_companion_eyes(self):
+        self.scene.play(12, AWAY)
+        self.scene.companion.finish(self.scene.frames / FPS)
+
+        self.assertFalse(self.scene.companion_eyes.angry)
+
+
+if __name__ == "__main__":
+    unittest.main()
