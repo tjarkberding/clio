@@ -39,7 +39,7 @@ curl -L --fail -o models/face_landmarker.task https://storage.googleapis.com/med
 .venv/bin/python -m clio.face
 ```
 
-Etwa jede halbe Sekunde erscheint eine Zeile wie `Gesicht: ja    (8/8 Bildern, 15.0 Bilder/s)  Kopfdrehung   +3.7 Grad (roh   +3.5 Grad)`. `Strg+C` beendet, mit `--seconds 30` endet das Programm von selbst. Es speichert und überträgt keine Bilder.
+Etwa jede halbe Sekunde erscheint eine Zeile wie `Gesicht: ja    (8/8 Bildern, 15.0 Bilder/s)  Kopfdrehung   +3.7 Grad (roh   +3.5 Grad), Lidschluss 0.08, gesenkt   +2.0 Grad`. `Strg+C` beendet, mit `--seconds 30` endet das Programm von selbst. Es speichert und überträgt keine Bilder.
 
 ## 5. Pose-Punkte
 
@@ -83,9 +83,9 @@ Braucht die drei Modelle aus Schritt 3, 5 und 6 und die [Displays](#displays-mit
 .venv/bin/python -m clio
 ```
 
-In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, `Handy`, Dauer der Unterbrechung, Anlass, Lernzeit und Bildrate. `Strg+C` beendet und nennt die Lernzeit.
+In den ersten 3 s in die Arbeitsrichtung schauen. Wer den Kopf länger als 10 s um mehr als 20 Grad davon wegdreht, sieht `Companion-Augen: böse`; Zurückdrehen gibt `Companion-Augen: ruhig`. Die Companion-Augen erscheinen auf den beiden Displays (ruhig blau, böse rot) und zusätzlich als Text. Etwa jede Sekunde erscheinen außerdem Arbeitsrichtung, Kopfdrehung, `anwesend`, Dauer der Unterbrechung, Anlass, Lernzeit, Bildrate, Lidschluss und Neigung. Auch [geschlossene Augen bei aufrechtem Kopf](#lidschluss) machen die Companion-Augen nach 10 s böse. `Strg+C` beendet und nennt die Lernzeit.
 
-Ein sichtbares Handy zählt ebenso: Liegt es länger als 10 s im Bild, werden die Companion-Augen böse. Gesucht wird nur auf jedem 5. Bild (`--phone-every` ändert das), damit die Bildrate für Pose und Gesicht reicht. `Handy: ja` heißt, dass die letzte Suche eines fand. Nach dem Wegnehmen werden die Companion-Augen erst nach etwa 2 s ruhig; diese Zeit wird nicht abgezogen. Geprüft am 05.12.2026 am Pi, Ergebnis ohne mitgeschriebene Konsolenausgabe: Ein Handy auf dem Tisch lag im Bild und wurde erkannt, es zählte als Ablenkung, und die Bildrate reichte. Eine Handysuche allein dauerte etwa 90 ms (Zufallsbild, ohne Pose und Gesicht).
+Ein sichtbares Handy zählt ebenso: Liegt es länger als 10 s im Bild, werden die Companion-Augen böse. Gesucht wird nur auf jedem 5. Bild (`--phone-every` ändert das), damit die Bildrate für Pose und Gesicht reicht. `Handy: ja` heißt, dass die letzte Suche eines fand. Nach dem Wegnehmen werden die Companion-Augen erst nach etwa 2 s ruhig; diese Zeit wird nicht abgezogen. Geprüft am 05.12.2026 am Pi, noch ohne die Lidschluss-Erkennung, Ergebnis ohne mitgeschriebene Konsolenausgabe: Ein Handy auf dem Tisch lag im Bild und wurde erkannt, es zählte als Ablenkung, und die Bildrate reichte. Eine Handysuche allein dauerte etwa 90 ms (Zufallsbild, ohne Pose und Gesicht).
 
 Geprüft am 05.12.2026 auf dem Pi mit einer Person, Kamera direkt links neben dem Laptop (Arbeitsrichtung je nach Lauf -17 bis -37 Grad, 15 Bilder/s, Kamera an USB 2):
 
@@ -118,6 +118,30 @@ Eine normale Drehung nach links funktioniert laut Handtest; Zahlen dazu gibt es 
 Beide Modelle zusammen: 15 Bilder/s, Pose 27 ms, Gesicht 17 ms je Bild.
 
 Die Kamera steht auf unserem Aufbau auf dem Kopf; `clio/camera.py` dreht das Bild (`UPSIDE_DOWN`). Steht sie aufrecht, dort auf `False` setzen.
+
+## Lidschluss
+
+Das Gesichtsmodell liefert je Auge einen Lidschlusswert (0 offen bis 1 zu) und die Neigung des Kopfes. Es zählt der Wert des offeneren Auges, beides als Median der letzten 0,5 s (`clio/eyes.py`):
+
+- **Augen geschlossen:** Lidschluss mindestens 0,5.
+- **Kopf aufrecht:** höchstens 15 Grad gesenkt, gemessen gegen die Kamera, nicht gegen die Arbeitsrichtung. Steht die Kamera deutlich höher oder tiefer als das Gesicht, verschiebt sich diese Grenze.
+
+Am Pi geprüft am 05.12.2026 (ein Lauf, 65 s, eine Person, 15 Bilder/s):
+
+- Augen offen: Lidschluss 0,00 bis 0,28. Augen zu: 0,65 bis 0,79, bei `gesenkt` -11 bis -7 Grad.
+- Deutlich gesenkter Kopf: `gesenkt` +24 bis +34 Grad, Lidschluss 0,15 bis 0,28, keine Ablenkung.
+- Beim normalen Sitzen lag `gesenkt` zeitweise bei +7 bis +12 Grad, also nah an der Grenze.
+- In diesem Lauf waren die Augen nur etwa 7 s als geschlossen erkannt. In einem weiteren Test wurden die Companion-Augen durch geschlossene Augen rot (am Aufbau gesehen, ohne Messwerte).
+- **Nicht geprüft:** Brille.
+
+Zum Nachprüfen mit `python -m clio` am echten Sitzabstand:
+
+1. Normal arbeiten und blinzeln: Lidschluss meist deutlich unter 0,5, keine Ablenkung.
+2. Aufrecht sitzen, Augen 15 s schließen: nach 10 s `Anlass: Augen geschlossen`.
+3. Mit gesenktem Kopf lesen und schreiben: `gesenkt` deutlich über 15 Grad (positiv heißt nach unten), keine Ablenkung.
+4. Dasselbe mit Brille, falls getragen.
+
+Die Rechenzeit mit Blendshapes ist ebenfalls ungemessen.
 
 ## Displays mit den Companion-Augen
 

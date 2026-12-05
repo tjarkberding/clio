@@ -1,15 +1,15 @@
-"""Rohe Kopfdrehung aus der Kopflage des Gesichtsmodells (face_landmarker).
+"""Rohe Kopfdrehung und Neigung aus der Kopflage des Gesichtsmodells (face_landmarker).
 
-Grad, 0 zur Kamera, zur eigenen linken Seite positiv. Die Arbeitsrichtung legt
-die Lernlogik fest. Läuft ohne Kamera und MediaPipe.
+Grad, 0 zur Kamera; Drehung zur eigenen linken Seite und gesenkter Kopf positiv.
+Die Arbeitsrichtung legt die Lernlogik fest. Läuft ohne Kamera und MediaPipe.
 """
 
 import math
 import statistics
 from collections import deque
 
-WINDOW_SECONDS = 0.5
-MIN_VALUES = 3  # darunter könnte ein einzelner Ausreißer durchkommen
+from .recent_values import RecentValues
+
 BEFORE_LOSS_VALUES = 5  # so viele zuletzt gesehene Winkel bleiben erhalten
 
 
@@ -26,11 +26,22 @@ def matrix_yaw_degrees(matrix) -> float | None:
     return math.degrees(math.atan2(x, z))
 
 
+def matrix_lowered_degrees(matrix) -> float | None:
+    """Wie weit die Blickachse des Kopfes nach unten zeigt; None, wenn unbrauchbar.
+
+    matrix wie bei matrix_yaw_degrees; y der dritten Spalte zeigt nach oben.
+    """
+    x, y, z = (float(matrix[row][2]) for row in range(3))
+    if not all(map(math.isfinite, (x, y, z))) or x == y == z == 0:
+        return None
+    return math.degrees(math.atan2(-y, math.hypot(x, z)))
+
+
 class YawSmoother:
-    """Median der Winkel der letzten WINDOW_SECONDS."""
+    """Median der Winkel der letzten Bilder (siehe RecentValues)."""
 
     def __init__(self) -> None:
-        self._values: deque[tuple[float, float]] = deque()  # (Zeit, Winkel)
+        self._values = RecentValues()
         # Die zuletzt gesehenen Winkel, unabhängig von ihrem Alter.
         self._last_seen: deque[float] = deque(maxlen=BEFORE_LOSS_VALUES)
 
@@ -39,16 +50,13 @@ class YawSmoother:
 
         None, wenn das Bild unbekannt ist oder noch zu wenige Werte vorliegen.
         """
-        while self._values and now - self._values[0][0] > WINDOW_SECONDS:
-            self._values.popleft()
-        if yaw is None:
-            return None
-        self._values.append((now, yaw))
-        self._last_seen.append(yaw)
-        if len(self._values) < MIN_VALUES:
+        if yaw is not None:
+            self._last_seen.append(yaw)
+        values = self._values.add(now, yaw)
+        if values is None:
             return None
         # Abweichungen vom neuesten Wert, damit der Sprung bei +/-180 Grad nicht stört.
-        offset = statistics.median(math.remainder(v - yaw, 360) for _, v in self._values)
+        offset = statistics.median(math.remainder(v - yaw, 360) for v in values)
         return math.remainder(yaw + offset, 360)
 
     def last_seen(self) -> tuple[float, ...] | None:

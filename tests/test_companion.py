@@ -7,6 +7,10 @@ from clio.learning import Reason
 FPS = 15
 DESK = 5.0  # rohe Kopfdrehung beim Blick in die Arbeitsrichtung
 AWAY = 50.0
+OPEN = 0.1  # Lidschlusswert des Gesichtsmodells
+SHUT = 0.8
+UPRIGHT = 0.0  # Grad gesenkt
+LOWERED = 35.0
 
 
 class Scene:
@@ -19,9 +23,11 @@ class Scene:
         self.status = None
         self.was_angry = False
 
-    def play(self, seconds, yaw, present=True, phone=None):
+    def play(self, seconds, yaw, present=True, lids=None, lowered=None, phone=None):
         for _ in range(round(seconds * FPS)):
-            self.status = self.companion.frame(self.frames / FPS, present, yaw, phone)
+            self.status = self.companion.frame(
+                self.frames / FPS, present, yaw, lids, lowered, phone
+            )
             self.was_angry = self.was_angry or self.companion_eyes.angry
             self.frames += 1
 
@@ -150,6 +156,43 @@ class CompanionTest(unittest.TestCase):
         self.scene.companion.finish(self.scene.frames / FPS)
 
         self.assertFalse(self.scene.companion_eyes.angry)
+
+    def test_closed_eyes_with_upright_head_make_the_companion_eyes_angry(self):
+        self.scene.play(9.5, DESK, lids=SHUT, lowered=UPRIGHT)
+        self.assertFalse(self.scene.companion_eyes.angry)
+
+        self.scene.play(1.5, DESK, lids=SHUT, lowered=UPRIGHT)
+        self.assertTrue(self.scene.companion_eyes.angry)
+        self.assertEqual(self.scene.status.distraction, Reason.EYES_CLOSED)
+
+    def test_normal_blinking_does_nothing(self):
+        for _ in range(20):
+            self.scene.play(3, DESK, lids=OPEN, lowered=UPRIGHT)
+            self.scene.play(0.3, DESK, lids=SHUT, lowered=UPRIGHT)
+
+        self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.learning_time, (self.scene.frames - 1) / FPS)
+
+    def test_reading_with_lowered_head_does_nothing(self):
+        # Beim Blick nach unten wirken die Lider für das Modell geschlossen.
+        self.scene.play(30, DESK, lids=SHUT, lowered=LOWERED)
+
+        self.assertFalse(self.scene.was_angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
+
+    def test_single_open_frames_do_not_reset_closed_eyes(self):
+        for _ in range(11):
+            self.scene.play(1, DESK, lids=SHUT, lowered=UPRIGHT)
+            self.scene.play(1 / FPS, DESK, lids=OPEN, lowered=UPRIGHT)
+
+        self.assertTrue(self.scene.companion_eyes.angry)
+
+    def test_opening_the_eyes_calms_the_companion_eyes(self):
+        self.scene.play(12, DESK, lids=SHUT, lowered=UPRIGHT)
+        self.scene.play(0.5, DESK, lids=OPEN, lowered=UPRIGHT)
+
+        self.assertFalse(self.scene.companion_eyes.angry)
+        self.assertEqual(self.scene.status.interruption_time, 0)
 
     def test_a_visible_phone_counts_as_distraction_after_ten_seconds(self):
         appeared = self.scene.frames / FPS

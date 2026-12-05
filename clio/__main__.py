@@ -1,4 +1,4 @@
-"""Der Companion im Live-Bild: Kopf wegdrehen, Handy oder Weggehen macht die Companion-Augen böse.
+"""Der Companion im Live-Bild: Wegdrehen, Weggehen, Augen zu oder ein Handy machen die Companion-Augen böse.
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60] [--phone-every 5]
 Strg+C beendet. Die Companion-Augen erscheinen auf den Displays und als Text;
@@ -99,17 +99,20 @@ def run(
             # MediaPipe verlangt im Videomodus streng wachsende Zeitstempel.
             timestamp_ms = max(timestamp_ms + 1, int((now - start) * 1000))
             present = is_present(pose_model.detect_for_video(image, timestamp_ms).pose_landmarks)
-            yaw = face.head_yaw(face_model.detect_for_video(image, timestamp_ms))
-            found = None  # auf diesem Bild nicht gesucht
+            face_result = face_model.detect_for_video(image, timestamp_ms)
+            yaw = face.head_yaw(face_result)
+            closure, lowered = face.eye_closure(face_result), face.head_lowered(face_result)
+            phone_found_now = None  # auf diesem Bild nicht gesucht
             if total_frames % phone_every == 0:
                 result = phone_detector.detect_for_video(image, timestamp_ms)
-                found = last_found = phone.phone_found(result)
-            status = companion.frame(now, present, yaw, found)
+                phone_found_now = last_found = phone.phone_found(result)
+            status = companion.frame(now, present, yaw, closure, lowered, phone_found_now)
             frames += 1
             total_frames += 1
             if now - last_report >= REPORT_SECONDS:
                 fps = frames / (now - last_report)
-                print(describe(status, present, yaw, last_found, fps), flush=True)
+                lids = face.show_lids_and_tilt(closure, lowered)
+                print(f"{describe(status, present, yaw, last_found, fps)}, {lids}", flush=True)
                 last_report, frames = now, 0
             pixels = camera.read()
             now = time.monotonic()
@@ -121,7 +124,7 @@ def run(
 
 
 def describe(status, present: bool, yaw: float | None, found: bool, fps: float) -> str:
-    """Eine Zeile zum Einstellen am Aufbau; Kopfdrehung und Handyfund sind die rohen."""
+    """Zeile zum Einstellen am Aufbau ohne Lidschluss; Kopfdrehung und Handyfund sind die rohen."""
     direction = status.working_direction_degrees
     return (
         f"Arbeitsrichtung {'wird gemessen' if direction is None else f'{direction:+.0f} Grad'}, "
