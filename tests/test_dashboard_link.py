@@ -1,0 +1,44 @@
+import io
+import json
+import unittest
+from unittest.mock import patch
+
+from clio.dashboard_link import DashboardLink
+
+
+class DashboardLinkTest(unittest.TestCase):
+    def test_publishes_main_learning_time_after_a_retroactive_deduction(self):
+        reports = []
+        block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
+
+        def exchange(request, **_):
+            reports.append(json.loads(request.data))
+            return io.BytesIO(json.dumps({"tracking": True, "active": True, "block": block}).encode())
+
+        with (
+            patch("clio.dashboard_link.time.time", return_value=1000),
+            patch("clio.dashboard_link.time.monotonic", return_value=0),
+            patch("clio.dashboard_link.urlopen", side_effect=exchange),
+        ):
+            link = DashboardLink("http://dashboard", self)
+            for step in range(24):
+                now = step / 2
+                present = now < 2
+                link.frame(now, present, None, None, None, (0.25, -0.5) if present else None)
+            provisional = reports[-1]
+            link.frame(12, False, None, None, None)
+
+        self.assertEqual((reports[0]["x"], reports[0]["y"]), (0.25, -0.5))
+        self.assertIsNone(reports[0]["learning"])
+        self.assertEqual(provisional["learning"]["seconds"], 11)
+        self.assertIsNone(provisional["reason"])
+        self.assertEqual(reports[-1]["learning"], {"id": 1, "observedAt": 1012000, "seconds": 2})
+        self.assertEqual(reports[-1]["reason"], "absent")
+        self.assertEqual(reports[-1]["escalationLevel"], 1)
+
+    def update(self, escalation_level):
+        pass
+
+
+if __name__ == "__main__":
+    unittest.main()

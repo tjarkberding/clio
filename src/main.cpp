@@ -84,13 +84,18 @@ int main() {
         const auto port = listenPort();
         const auto publicDirectory = environment("CLIO_PUBLIC_DIR", "public");
         const auto demo = environment("CLIO_DEMO", "0");
+        const auto tracking = environment("CLIO_TRACKING", "timer");
+        if (tracking != "timer" && tracking != "companion") {
+            throw std::invalid_argument("CLIO_TRACKING must be companion or timer.");
+        }
         const auto localAudio = environment("CLIO_LOCAL_AUDIO", "0");
         std::optional<std::string> playbackDevice;
         if (localAudio == "1" || localAudio == "true") {
             playbackDevice = environment("CLIO_ALSA_DEVICE", "default");
         }
         clio::Dashboard dashboard(environment("CLIO_DATA_DIR", "data"), demo == "1" || demo == "true",
-                                  std::filesystem::path(publicDirectory) / "audio", std::move(playbackDevice));
+                                  std::filesystem::path(publicDirectory) / "audio", std::move(playbackDevice),
+                                  tracking == "companion");
 
         httplib::Server server;
         server.set_payload_max_length(4096);
@@ -111,6 +116,9 @@ int main() {
         });
         server.Post("/api/observation", [&](const httplib::Request& request, httplib::Response& response) {
             handle(response, [&] { return dashboard.observe(clio::Json::parse(request.body), secondsNow()); });
+        });
+        server.Post("/api/companion", [&](const httplib::Request& request, httplib::Response& response) {
+            handle(response, [&] { return dashboard.reportCompanion(clio::Json::parse(request.body), secondsNow()); });
         });
 
         const auto voice = environment("CLIO_PUSH_TO_TALK", "0");

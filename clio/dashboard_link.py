@@ -1,0 +1,129 @@
+"""Meldet den Stand der Lernlogik an das Dashboard, ohne Kamerabilder zu übertragen."""
+
+import json
+import sys
+import time
+from dataclasses import dataclass
+from urllib.request import Request, urlopen
+
+from .companion import Companion
+from .learning import Status
+
+REPORT_INTERVAL = 0.5
+REQUEST_TIMEOUT = 0.3
+MAX_FRAME_GAP = 5.0
+
+
+@dataclass
+class Block:
+    id: int
+    deadline: float
+    previous_seconds: float
+    companion: Companion
+    observed_at: float
+    status: Status | None = None
+
+    @property
+    def learning_seconds(self) -> float:
+        return self.previous_seconds + (self.status.learning_time if self.status else 0)
+
+
+class DashboardLink:
+    """Der Dashboard-Timer gibt die Blöcke vor. Companion berechnet ihre Lernzeit."""
+
+    def __init__(self, base_url: str, companion_eyes):
+        self._url = base_url.rstrip("/") + "/api/companion"
+        self._eyes = companion_eyes
+        self._wall_offset = time.time() - time.monotonic()
+        self._next_report = 0.0
+        self._block: Block | None = None
+        self._active = True
+        self._available = None
+        self._detection = (None, None, None)
+
+    def update(self, escalation_level: int) -> None:
+        self._eyes.update(escalation_level if self._active else 0)
+
+    def frame(
+        self,
+        now: float,
+        present: bool,
+        yaw: float | None,
+        closure: float | None,
+        lowered: float | None,
+        position: tuple[float, float] | None = None,
+    ) -> Status | None:
+        self._detection = (bool(present), *(position or (None, None)))
+        block = self._block
+        if block and now >= block.deadline:
+            if now - block.observed_at <= MAX_FRAME_GAP:
+                self._finish_block(block.deadline)
+        elif block:
+            if now - block.observed_at > MAX_FRAME_GAP:
+                block.previous_seconds = block.learning_seconds
+                block.companion = Companion(now, self)
+            block.status = block.companion.frame(now, present, yaw, closure, lowered)
+            block.observed_at = now
+
+        if now >= self._next_report:
+            self._next_report = now + REPORT_INTERVAL
+            self._exchange(now)
+        return self._block.status if self._block else None
+
+    def finish(self, now: float) -> None:
+        if self._block and self._block.status:
+            self._finish_block(self._block.observed_at)
+            self._exchange(now)
+        self._eyes.update(0)
+
+    def _finish_block(self, when: float) -> None:
+        block = self._block
+        if block and block.status and not block.status.finished:
+            block.status = block.companion.finish(when)
+            block.observed_at = when
+
+    def _exchange(self, now: float) -> None:
+        block = self._block
+        status = block.status if block else None
+        present, x, y = self._detection
+        report = {
+            "x": x,
+            "y": y,
+            "present": present,
+            "reason": status.distraction.value if status and status.distraction else None,
+            "interruptionSeconds": int(status.interruption_time) if status else 0,
+            "escalationLevel": status.escalation_level if status else 0,
+            "learning": {
+                "id": block.id,
+                "seconds": max(0, int(block.learning_seconds)),
+                "observedAt": int((block.observed_at + self._wall_offset) * 1000),
+            } if block and status else None,
+        }
+        request = Request(self._url, data=json.dumps(report, allow_nan=False).encode(), method="POST",
+                          headers={"Content-Type": "application/json"})
+        try:
+            with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                control = json.load(response)
+            if not control["tracking"]:
+                raise ValueError("CLIO_TRACKING=companion ist im Dashboard deaktiviert")
+        except (OSError, ValueError, KeyError) as error:
+            if self._available is not False:
+                print(f"Dashboard nicht erreichbar: {error}", file=sys.stderr, flush=True)
+            self._available = False
+            return
+
+        if not self._available:
+            print("Dashboard verbunden.", flush=True)
+        self._available = True
+        self._active = control["active"]
+        if not self._active:
+            self._eyes.update(0)
+        pending = control["block"]
+        if pending is None:
+            if block:
+                self._eyes.update(0)
+            self._block = None
+        elif not block or block.id != pending["id"]:
+            deadline = pending["endsAt"] - self._wall_offset
+            self._block = Block(pending["id"], deadline, pending["learningSeconds"],
+                                Companion(now, self), now)

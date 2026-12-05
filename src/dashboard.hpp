@@ -24,12 +24,14 @@ class Dashboard {
 public:
     Dashboard(std::filesystem::path dataDirectory, bool demo,
               std::filesystem::path audioDirectory = {},
-              std::optional<std::string> playbackDevice = std::nullopt);
+              std::optional<std::string> playbackDevice = std::nullopt,
+              bool companionTracking = false);
 
     Json state(Seconds now);
     Json setSettings(const Json& patch, Seconds now);
     Json timerCommand(const Json& command, Seconds now);
     Json observe(const Json& observation, Seconds now);
+    Json reportCompanion(const Json& report, Seconds now);
     bool beginVoiceQuestion();
     bool voiceQuestionAllowed();
     void cancelVoiceQuestion();
@@ -47,7 +49,15 @@ private:
         Seconds duration = 0;
         int round = 0;
         bool counted = false;
+        Seconds blockId = 0;
         Json cycle = Json::object();
+    };
+
+    struct Detection {
+        Json present;
+        Json reason;
+        Seconds interruption;
+        int level;
     };
 
     struct Observation {
@@ -68,6 +78,9 @@ private:
     void advance(Seconds now);
     void transition(Seconds now);
     void creditFocus(Seconds from, Seconds until);
+    void startMeasuredBlock();
+    void closeMeasuredBlock(Seconds now);
+    Json activeBlock() const;
     void resetVoice();
     void updateVoice(Seconds now, bool newObservation);
     Json stateLocked(Seconds now) const;
@@ -76,10 +89,14 @@ private:
     std::mutex mutex_;
     std::filesystem::path file_;
     bool demo_;
+    bool companionTracking_;
     Json settings_;
     Json days_ = Json::object();
+    Json measuredBlocks_ = Json::object();
+    Seconds lastBlockId_ = 0;
     Timer timer_;
     std::optional<Observation> observation_;
+    std::optional<Detection> detection_;
     std::optional<Distraction> distraction_;
     std::optional<VoiceCue> cue_;
     std::uint64_t voiceSequence_ = 0;

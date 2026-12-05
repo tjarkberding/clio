@@ -5,6 +5,13 @@ const routeNames = {
   home: 'Home', companion: 'Companion', productivity: 'Productivity', pomodoro: 'Pomodoro',
 };
 const phaseNames = { focus: 'Focus block', break: 'Short break', longBreak: 'Long break' };
+const distractionNames = {
+  absent: 'Away from desk',
+  head_turned: 'Head turned away',
+  phone: 'Phone detected',
+  eyes_closed: 'Eyes closed',
+  gaze_away: 'Looking away',
+};
 const dayName = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' });
 const fullDay = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 const dateLabel = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -197,15 +204,24 @@ function renderControls() {
   if (!state) return;
 
   const { active, faceArt, followFace, shootingMode, silentMode } = state.settings;
-  const { connected, face: position } = state.device;
+  const { connected, face: position, tracking, detection } = state.device;
   for (const face of faces) {
     face.dataset.art = faceArt;
     face.dataset.active = active ? 'on' : 'off';
   }
-  find('#home-device-summary').textContent = active
-    ? `${faceArt[0].toUpperCase()}${faceArt.slice(1)} eyes · ${silentMode ? 'Silent mode' : 'Reminders on'}`
-    : 'Companion inactive';
-  find('#preview-status').textContent = !active ? 'Inactive' : connected ? 'Pi connected' : 'Local preview';
+  const presence = detection?.present === true ? 'At desk'
+    : detection?.present === false ? 'Away from desk' : 'Presence unknown';
+  const live = distractionNames[detection?.reason] ?? presence;
+  const connection = connected ? 'Pi connected' : tracking ? 'Pi disconnected' : 'Local preview';
+  find('#home-device-summary').textContent = !active ? 'Companion inactive'
+    : tracking ? (connected ? live : connection)
+      : `${faceArt[0].toUpperCase()}${faceArt.slice(1)} eyes · ${silentMode ? 'Silent mode' : 'Reminders on'}`;
+  find('#preview-status').textContent = !active ? 'Inactive' : connection;
+  const detectionSummary = find('#detection-summary');
+  detectionSummary.hidden = !detection;
+  detectionSummary.textContent = detection?.reason
+    ? `${live} · ${timeText(detection.interruptionSeconds)} · Reminder level ${detection.escalationLevel}`
+    : live;
   find('#tracking-summary').textContent = !active
     ? 'Activate Clio to turn on its eyes.'
     : !followFace
@@ -226,6 +242,12 @@ function render() {
   const remaining = idle ? settings.focusMinutes * 60 : timer.remainingSeconds;
   findAll('[data-timer-value]').forEach((item) => { item.textContent = clockText(remaining); });
   findAll('[data-timer-phase]').forEach((item) => { item.textContent = label; });
+  findAll('[data-learning-progress]').forEach((item) => {
+    item.hidden = timer.learningSeconds == null;
+    if (!item.hidden) {
+      item.textContent = `${clockText(timer.learningSeconds)} learning time of ${clockText(timer.totalSeconds - remaining)} elapsed`;
+    }
+  });
   const progress = find('[data-timer-progress]');
   progress.value = idle ? 0 : (timer.totalSeconds - remaining) / timer.totalSeconds;
   for (const button of timerButtons) {

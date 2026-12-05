@@ -6,6 +6,7 @@ Kamerabilder werden nie ausgegeben.
 """
 
 import argparse
+import os
 import time
 
 import mediapipe as mp
@@ -15,6 +16,7 @@ from clio.camera import open_camera
 from clio.companion import Companion
 from clio.companion_eyes import CompanionEyes
 from clio.console_companion_eyes import ConsoleCompanionEyes
+from clio.dashboard_link import DashboardLink
 from clio.display import open_display
 from clio.learning import Reason
 from clio.presence import is_present
@@ -32,13 +34,15 @@ REASON_NAMES = {
 def main() -> None:
     parser = argparse.ArgumentParser(description="Companion im Live-Bild")
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
-    seconds = parser.parse_args().seconds
+    parser.add_argument("--dashboard-url", default=os.environ.get("CLIO_DASHBOARD_URL"),
+                        help="Dashboard-URL, z. B. http://127.0.0.1:8080")
+    args = parser.parse_args()
     with face.create_landmarker() as face_model, pose.create_landmarker() as pose_model:
         with open_display() as show, open_camera() as camera:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
             companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show))
-            run(camera, face_model, pose_model, companion_eyes, seconds)
+            run(camera, face_model, pose_model, companion_eyes, args.seconds, args.dashboard_url)
 
 
 class AllCompanionEyes:
@@ -52,11 +56,16 @@ class AllCompanionEyes:
             output.update(escalation_level)
 
 
-def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -> None:
-    """Ein Lernblock ab dem ersten Bild."""
+def run(camera, face_model, pose_model, companion_eyes, seconds: float | None,
+        dashboard_url: str | None = None) -> None:
+    """Eigenständiger Lernblock oder Pomodoro-Blöcke vom Dashboard."""
     pixels = camera.read()
     start = last_report = now = time.monotonic()
-    companion = Companion(start, companion_eyes)
+    if dashboard_url:
+        companion = DashboardLink(dashboard_url, companion_eyes)
+        print("Fokus im Dashboard starten.", flush=True)
+    else:
+        companion = Companion(start, companion_eyes)
     timestamp_ms = -1
     frames = 0
     try:
@@ -68,12 +77,16 @@ def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -
             found = face_model.detect_for_video(image, timestamp_ms)
             yaw = face.head_yaw(found)
             closure, lowered = face.eye_closure(found), face.head_lowered(found)
-            status = companion.frame(now, present, yaw, closure, lowered)
+            if dashboard_url:
+                status = companion.frame(now, present, yaw, closure, lowered, face.position(found))
+            else:
+                status = companion.frame(now, present, yaw, closure, lowered)
             frames += 1
             if now - last_report >= REPORT_SECONDS:
                 fps = frames / (now - last_report)
                 lids = face.show_lids_and_tilt(closure, lowered)
-                print(f"{describe(status, present, yaw, fps)}, {lids}", flush=True)
+                if status:
+                    print(f"{describe(status, present, yaw, fps)}, {lids}", flush=True)
                 last_report, frames = now, 0
             pixels = camera.read()
             now = time.monotonic()
@@ -81,7 +94,8 @@ def run(camera, face_model, pose_model, companion_eyes, seconds: float | None) -
         pass
     now = time.monotonic()
     status = companion.finish(now)
-    print(f"Lernzeit: {status.learning_time:.0f} s von {now - start:.0f} s")
+    if status:
+        print(f"Lernzeit: {status.learning_time:.0f} s von {now - start:.0f} s")
 
 
 def describe(status, present: bool, yaw: float | None, fps: float) -> str:

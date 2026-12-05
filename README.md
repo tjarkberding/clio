@@ -1,6 +1,6 @@
 # Clio dashboard
 
-Run the C++ dashboard with Docker Compose on a development machine or a Raspberry Pi 5 running a 64-bit OS.
+Run the C++ dashboard with Docker Compose on a development machine or a Raspberry Pi 5 running a 64-bit OS. On the Pi, the Python Companion provides live recognition and learning time.
 
 ```sh
 docker compose up --build -d
@@ -18,7 +18,8 @@ Place any overrides in a `.env` file next to `compose.yaml`.
 | --- | --- | --- |
 | `CLIO_BIND` | `127.0.0.1` | Address on the device running Docker. Set this to the Pi's LAN IP to open Clio from another device on a trusted network. |
 | `CLIO_PORT` | `8080` | Host port for the dashboard. |
-| `CLIO_DEMO` | `1` | Shows labeled sample statistics for the 10-hour welcome while the current week has zero recorded focus time. Set to `0` for live tracking only. |
+| `CLIO_TRACKING` | `companion` | Uses learning time reported by the Python Companion. Set `timer` for the older timer-based preview without a Pi. |
+| `CLIO_DEMO` | `0` | Set to `1` to show labeled 10-hour sample statistics while the current week has zero recorded focus time. |
 | `TZ` | `Europe/Berlin` | Time zone for time tracking and the weekly summary. |
 
 After changing the file, run `docker compose up -d` to apply the settings.
@@ -71,23 +72,23 @@ Eleven Realtime v1 Mini generates the reply. The default voice is Peanut, the sa
 
 If voice is unavailable, run `clio_compose logs -f clio` and check the Pi's GPIO and ALSA device names and permissions. The `voice.question` field in `GET /api/state` reports the status for a Pi display client that wants to show listening, thinking, and speaking indicators.
 
-## Raspberry Pi integration
+## Connect the Raspberry Pi Companion
 
-Run face detection locally on the Raspberry Pi. Send the normalized face position to move the dashboard eye preview. The dashboard accepts numeric observation data and exposes the current controls for a Pi client.
+Start the dashboard on the Pi and set up the [camera and Python environment](docs/pi-einrichtung.md). Then start the Companion from the same checkout with its Python environment activated.
 
 ```sh
-curl -X POST http://127.0.0.1:8080/api/observation \
-  -H 'Content-Type: application/json' \
-  -d '{"x":0.3,"y":-0.2}'
+python -m clio --dashboard-url http://127.0.0.1:8080
 ```
 
-Coordinates range from `-1` to `1`, with `0` at the center, positive X to the right, and positive Y downward. Send `{"x":null,"y":null}` when the Pi is online and sees no face. Observations expire after five seconds. The optional `productive` flag carries the Pi client's classification after its distraction tolerance has already been applied. Camera images stay on the Pi.
+Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they differ from the defaults. You can also set `CLIO_DASHBOARD_URL` in the Companion's environment. Running `python -m clio` without a dashboard URL keeps the standalone hardware test.
 
-For `productive:false`, include `distractionSeconds` when the Pi knows the total uninterrupted time since the distraction began, including the first 10 seconds of tolerance. For example, `{"x":0.3,"y":-0.2,"productive":false,"distractionSeconds":20}` can trigger the refocus cue during a focus block. Clients that omit the duration can keep sending classified observations more often than every five seconds. Clio uses 10 seconds as the elapsed time at the first false report and waits for fresh reports to reach 20 seconds.
+The Companion tab shows **Pi connected** and the current detection. Start, skip, and end focus blocks with the dashboard's Pomodoro controls. During a focus block, the Python Companion reports its cumulative learning time, including deductions determined by the detection logic. Home and Productivity use that measured total. The Pomodoro tab shows learning time next to elapsed time. Each block is assigned to its start date for daily and weekly statistics.
 
-- `GET /api/state` returns Companion settings, gaze position, timer state, weekly statistics, and the current voice cue.
+The connection uses `POST /api/companion` for presence, normalized face coordinates, distraction status, and learning time. Camera images stay on the Pi. After five seconds without a report, the dashboard marks the Pi disconnected and keeps the last reported total. The existing `POST /api/observation` endpoint still accepts normalized gaze and optional productivity updates for timer-based clients.
+
+- `GET /api/state` returns Companion settings, detection, gaze position, timer state, weekly statistics, and the current voice cue.
 - `PUT /api/settings` saves only the fields supplied in the JSON body.
 - `POST /api/timer` accepts `{"action":"start"}`, `{"action":"stop"}`, or `{"action":"skip"}` from the dashboard or a physical button client.
 - `GET /api/health` checks the web server.
 
-The dashboard previews face art and the paper-ball animation in the browser. The Pi client can read the saved activation, face art, gaze, and silent-mode settings to apply them to the Companion hardware.
+The dashboard previews face art and the paper-ball animation in the browser.
