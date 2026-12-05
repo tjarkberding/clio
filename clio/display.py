@@ -6,7 +6,7 @@ Verkabelung siehe docs/pi-einrichtung.md.
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
-from clio.eyes import SIZE
+from clio.companion_eyes import SIZE
 
 DC_PIN = 25  # BCM-Nummern
 RESET_PIN = 24

@@ -48,11 +48,11 @@ def _render(mood: Mood) -> bytes:
     width, height = SIZE
     color = bytes(mood.value)
     return b"".join(
-        color if _lit(x, y, mood) else _BACKGROUND for y in range(height) for x in range(width)
+        color if _is_lit(x, y, mood) else _BACKGROUND for y in range(height) for x in range(width)
     )
 
 
-def _lit(x: int, y: int, mood: Mood) -> bool:
+def _is_lit(x: int, y: int, mood: Mood) -> bool:
     dy = y - _CENTER_Y
     for center, towards_nose in zip(_CENTERS, (1, -1)):
         dx = x - center

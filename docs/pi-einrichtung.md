@@ -16,9 +16,11 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ## 2. Virtuelle Umgebung
 
 ```bash
-python3 -m venv .venv
+python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt
 ```
+
+`--system-site-packages` braucht das Display: Es nutzt die Systempakete `python3-rpi-lgpio` und `python3-spidev` (auf unserem Pi installiert). Per pip lässt sich `lgpio` dort nicht bauen, weil `swig` fehlt. Eine schon vorhandene Umgebung stellt man in `.venv/pyvenv.cfg` mit `include-system-site-packages = true` um und installiert danach die Anforderungen erneut.
 
 Auf dem Pi geprüft am 05.12.2026: Python 3.13.5, `mediapipe` 1.3.0, `depthai` 3.13.0 und NumPy 2.5.5 laufen zusammen in einer Umgebung.
 
@@ -89,7 +91,7 @@ Joy-it RB-TFT1.8 (ST7735R, 128×160), Verkabelung laut Joy-it-Anleitung:
 | RES | GPIO 24 |
 | CS | GPIO 8 (CE0) |
 
-SPI muss eingeschaltet sein (`sudo raspi-config`, *Interface Options* → *SPI*). Die Pakete stehen in `requirements.txt` (Schritt 2).
+SPI muss eingeschaltet sein (`sudo raspi-config`, *Interface Options* → *SPI*). Die Pakete kommen aus Schritt 2.
 
 Probe ohne Kamera, mit simulierter Ablenkung:
 
