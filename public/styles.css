@@ -153,13 +153,17 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 }
 .face[data-eye-phase="away"] i::after { content: "!"; }
 .face[data-eye-phase="angry_away"] i::after { content: "?"; padding-top: 21cqh; font-size: 41cqh; }
-.face:is([data-eye-phase="satisfied"], [data-eye-phase="complete"], [data-eye-phase="voice_speaking"]) i::before {
+.face:is([data-eye-phase="satisfied"], [data-eye-phase="complete"], [data-eye-phase^="voice_speaking"]) i::before {
   width: 68%; height: 27%; margin: 0; border: 0; border-radius: 60% 60% 28% 28%;
   clip-path: none; background: var(--eye); rotate: 0deg;
 }
-.face:is([data-eye-phase="satisfied"], [data-eye-phase="complete"], [data-eye-phase="voice_speaking"], [data-eye-phase="voice_thinking"]) i::after { display: none; }
+.face:is([data-eye-phase="satisfied"], [data-eye-phase="complete"], [data-eye-phase^="voice_speaking"], [data-eye-phase="voice_thinking"]) i::after { display: none; }
 .face[data-eye-phase="voice_listening"] { --eye: #64ddb5; }
-.face[data-eye-phase="voice_speaking"] { --eye: #88df65; }
+.face[data-eye-phase^="voice_speaking"] { --eye: #88df65; --speaking-beat: 520ms; }
+.face[data-eye-phase="voice_speaking_gentle"] { --eye: #94dca6; --speaking-beat: 900ms; }
+.face[data-eye-phase="voice_speaking_gentle"] i::before { width: 61%; height: 17%; }
+.face[data-eye-phase="voice_speaking_bright"] { --speaking-beat: 400ms; }
+.face[data-eye-phase="voice_speaking_bright"] i::before { width: 73%; height: 38%; }
 .face[data-eye-phase="voice_listening"] i::after,
 .face[data-eye-phase="voice_listening"] i + i::after {
   display: block; position: absolute; top: 31%; left: 44%; width: 12%; height: 30%;
@@ -187,7 +191,7 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
   .face[data-face][data-active="on"][data-eye-phase="voice_listening"] i::before,
   .face[data-face][data-active="on"][data-eye-phase="voice_listening"] i::after { animation: eye-open 320ms ease both; }
   .face[data-face][data-active="on"][data-eye-phase="voice_thinking"] i::before { animation: eye-thinking 660ms steps(1, end) infinite; }
-  .face[data-face][data-active="on"][data-eye-phase="voice_speaking"] i::before { animation: eye-speaking 520ms ease-in-out infinite; }
+  .face[data-face][data-active="on"][data-eye-phase^="voice_speaking"] i::before { animation: eye-speaking var(--speaking-beat) ease-in-out infinite; }
   .face[data-face][data-active="off"] i::before,
   .face[data-face][data-active="off"] i::after { animation: eye-power-down 150ms ease both; }
 }

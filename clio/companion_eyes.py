@@ -29,6 +29,8 @@ class EyePhase(Enum):
     LISTENING = "voice_listening"
     THINKING = "voice_thinking"
     SPEAKING = "voice_speaking"
+    SPEAKING_GENTLE = "voice_speaking_gentle"
+    SPEAKING_BRIGHT = "voice_speaking_bright"
 
     @property
     def color(self) -> bytes:
@@ -38,6 +40,8 @@ class EyePhase(Enum):
             return bytes((243, 71, 74))
         if self is EyePhase.LISTENING:
             return bytes((100, 221, 181))
+        if self is EyePhase.SPEAKING_GENTLE:
+            return bytes((148, 220, 166))
         return bytes((136, 223, 101))
 
 
@@ -196,6 +200,10 @@ def _expression_opening(phase: EyePhase | None, elapsed: float) -> float:
         blink = elapsed - 0.45
     elif phase is EyePhase.SPEAKING:
         return 0.86 + 0.14 * sin(pi * elapsed / 0.52) ** 2
+    elif phase is EyePhase.SPEAKING_GENTLE:
+        return 0.91 + 0.09 * sin(pi * elapsed / 0.9) ** 2
+    elif phase is EyePhase.SPEAKING_BRIGHT:
+        return 0.9 + 0.18 * sin(pi * elapsed / 0.4) ** 2
     else:
         return 1
     return 1 - 0.8 * sin(pi * blink / 0.24) ** 2 if 0 <= blink < 0.24 else 1
@@ -268,6 +276,10 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
         return False
     if phase in (EyePhase.SATISFIED, EyePhase.COMPLETE, EyePhase.SPEAKING):
         return (x / 52) ** 2 + ((y + 14 - 22 * (x / 52) ** 2) / 11) ** 2 <= 1
+    if phase is EyePhase.SPEAKING_GENTLE:
+        return (x / 49) ** 2 + ((y + 8 - 13 * (x / 49) ** 2) / 7) ** 2 <= 1
+    if phase is EyePhase.SPEAKING_BRIGHT:
+        return (x / 55) ** 2 + ((y + 18 - 31 * (x / 55) ** 2) / 15) ** 2 <= 1
     if phase is EyePhase.LISTENING and (x / 10) ** 2 + ((y + 3) / 18) ** 2 <= 1:
         return False
     if art == "pixel":

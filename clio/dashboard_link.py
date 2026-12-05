@@ -26,6 +26,7 @@ VOICE_EYES = {
     "thinking": EyePhase.THINKING,
     "speaking": EyePhase.SPEAKING,
 }
+SPEAKING_EYES = {"gentle": EyePhase.SPEAKING_GENTLE, "bright": EyePhase.SPEAKING_BRIGHT}
 
 
 @dataclass
@@ -276,7 +277,10 @@ class DashboardLink:
             self._voice_eyes = None
             return
         self._follow_face = settings.get("followFace") is True
-        self._voice_eyes = None if settings.get("silentMode") else VOICE_EYES.get(state.get("voice", {}).get("question"))
+        voice = state.get("voice", {})
+        self._voice_eyes = None if settings.get("silentMode") else VOICE_EYES.get(voice.get("question"))
+        if self._voice_eyes is EyePhase.SPEAKING:
+            self._voice_eyes = SPEAKING_EYES.get(voice.get("expression"), EyePhase.SPEAKING)
         self._timer_phase = state.get("timer", {}).get("phase", "idle")
         if face_art in FACE_ART and face_art != self._face_art:
             self._eyes.set_face_art(face_art)

@@ -10,9 +10,11 @@ const eyePhaseNames = {
   angry: 'Angry', angry_away: 'Angry · Looking away', satisfied: 'Satisfied', complete: 'Focus complete',
   desk_away: 'Away from desk', desk_angry: 'Angry · Away from desk',
   voice_listening: 'Listening', voice_thinking: 'Thinking', voice_speaking: 'Speaking',
+  voice_speaking_gentle: 'Speaking', voice_speaking_bright: 'Speaking',
 };
 const deskEyeArt = { desk_away: 'away', desk_angry: 'angry_away' };
 const voiceEyeArt = { listening: 'voice_listening', followUp: 'voice_listening', thinking: 'voice_thinking', speaking: 'voice_speaking' };
+const speakingEyeArt = { gentle: 'voice_speaking_gentle', bright: 'voice_speaking_bright' };
 const distractionNames = {
   absent: 'Away from desk',
   head_turned: 'Head turned away',
@@ -148,6 +150,7 @@ function currentEyePhase() {
   const { phase } = state.timer;
   const { detection } = state.device;
   const voice = state.settings.active && !state.settings.silentMode && voiceEyeArt[state.voice?.question];
+  if (voice === 'voice_speaking') return speakingEyeArt[state.voice.expression] ?? voice;
   if (voice) return voice;
   return detection?.eyePhase ?? (phase === 'focus' ? 'attentive' : 'chill');
 }

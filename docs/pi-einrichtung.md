@@ -243,9 +243,27 @@ printf '%s\n' 'agent_DEINE_ID' > ~/.config/clio/elevenlabs-agent-id
 
 Danach Clio neu starten. Alle im Team nutzen denselben Benutzer, also auch denselben Key.
 
-Solange das Mikrofon offen ist, läuft die Bose im Telefonmodus (mSBC, mono). Vor einer Ansage oder Antwort schließt Clio es und wartet 2,5 s: Am 05.12.2026 war die Box 2 s nach dem Schließen wieder im normalen Wiedergabemodus, und nach dem Öffnen kam nach 0,85 s Signal.
+Solange das Mikrofon offen ist, läuft die Bose im Telefonmodus (mSBC, mono). Ohne Echofilter schließt Clio das Mikrofon vor der Antwort und wartet 2,5 s. Am 05.12.2026 war die Box 2 s nach dem Schließen wieder im normalen Wiedergabemodus, und nach dem Öffnen kam nach 0,85 s Signal.
 
 Hörtest am selben Tag mit `experiments/wake_word_test.py`: 8 von 10 „Hey Clio“ erkannt, keine Fehlauslösung in 60 s Reden. Ein früherer Lauf mit deutlich leiserem Ton erkannte 0 von 10, die Ursache ist offen. Im laufenden Clio wurde „Hey Clio“ am 05.12.2026 am Pi erkannt, ohne mitgeschriebene Messwerte.
+
+### Sprachantworten unterbrechen
+
+Mit dem PipeWire-Echofilter bleibt das Mikrofon während der Antwort im Freisprechprofil offen. „Stop talking“, „Be quiet“ oder „Hör auf zu reden“ beenden die Antwort lokal. Für deutsche Befehle das [kleine deutsche Vosk-Modell](https://alphacephei.com/vosk/models) unter `models/vosk-model-small-de-0.15` entpacken.
+
+Die echten PipeWire-Knotennamen mit `pw-dump` prüfen, während das Bluetooth-Mikrofon offen ist. In einer eigenen Benutzer-Unit den folgenden Prozess laufen lassen und die beiden Platzhalter durch die Knotennamen ersetzen.
+
+```bash
+pw-cli -m load-module libpipewire-module-echo-cancel '{
+  audio.rate = 48000 audio.channels = 1 audio.position = [ MONO ]
+  capture.props = { target.object = "MIC_NODE" node.passive = true }
+  source.props = { node.name = clio_echo_source priority.session = 0 }
+  sink.props = { node.name = clio_echo_sink priority.session = 0 }
+  playback.props = { target.object = "SPEAKER_NODE" node.passive = true }
+}'
+```
+
+`scripts/clio.sh start` erkennt beide virtuellen Geräte. Mit `CLIO_VOICE_DUPLEX=0` bleibt die bisherige Bluetooth-Umschaltung aktiv.
 
 ## Wenn es nicht geht
 

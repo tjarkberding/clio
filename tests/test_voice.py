@@ -6,12 +6,13 @@ import tempfile
 import threading
 import unittest
 import wave
+from array import array
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from clio.server.listening import record_question, wait_for_wake_word
+from clio.server.listening import is_stop_request, record_question, wait_for_stop_request, wait_for_wake_word
 from clio.server.realtime_voice import VoiceAnswer, request_agent_answer, request_voice_answer
-from clio.server.voice_playback import VoicePlayback
+from clio.server.voice_playback import ANSWER_RATE, EXPRESSION_SECONDS, VoicePlayback, speech_expressions
 from clio.server.voice_questions import PreviousTurn, VoiceQuestions, read_api_key
 
 SECOND = 48000  # Bytes je Sekunde Ton
@@ -105,6 +106,21 @@ class QuestionTest(unittest.TestCase):
 
     def test_stops_after_15_seconds(self):
         self.assertEqual(len(self.record(Recognizer(partial_from=1))), 15 * SECOND)
+
+
+class StopRequestTest(unittest.TestCase):
+    def test_equivalent_stop_commands_are_recognized_locally(self):
+        for phrase in ("Clio, shut up please", "Would you stop speaking?", "that's enough",
+                       "No need to continue", "Hör auf zu reden", "Bitte sei leise", "das reicht jetzt"):
+            self.assertTrue(is_stop_request(phrase, complete=False), phrase)
+        self.assertTrue(is_stop_request("Stop", complete=True))
+        self.assertFalse(is_stop_request("Stop", complete=False))
+        for phrase in ("don't stop", "tell me about stop signs", "he said stop talking", "stop the timer"):
+            self.assertFalse(is_stop_request(phrase, complete=True), phrase)
+
+    def test_stop_request_from_routed_audio(self):
+        recognizer = Recognizer({2: result(text="please be quiet")})
+        self.assertTrue(wait_for_stop_request(seconds(2), [recognizer], lambda: True))
 
 
 class Connection:
@@ -290,6 +306,21 @@ class VoicePlaybackTest(unittest.TestCase):
 
         self.assertEqual(played, [([str(self.directory / "meow.wav"), "-"], 24000, b"ab" * 4)])
 
+    def test_full_duplex_answer_targets_the_echo_cancelled_sink_without_waiting(self):
+        self.playback.begin_question()
+        self.playback.set_microphone_open(True)
+        self.playback.speak_answer(b"ab" * 4, duplex=True)
+        self.assertEqual(self.popen.call_args.args[0][:5], ["aplay", "-q", "--buffer-time=80000", "-D", "pipewire"])
+        self.assertEqual(self.popen.call_args.kwargs["env"]["PIPEWIRE_NODE"], "clio_echo_sink")
+
+    def test_speaking_expressions_follow_reply_energy_and_wording(self):
+        window = int(ANSWER_RATE * EXPRESSION_SECONDS)
+        pcm = b"".join((array("h", [level]) * window).tobytes() for level in (500, 1000, 2500))
+        self.assertEqual(speech_expressions(pcm, "Here is how it works."), ("gentle", "neutral", "bright"))
+        steady = (array("h", [1000]) * window).tobytes()
+        self.assertEqual(speech_expressions(steady, "Great job!"), ("bright",))
+        self.assertEqual(speech_expressions(steady, "Take your time."), ("gentle",))
+
 
 class WakeOnlyTest(unittest.TestCase):
     @patch("clio.server.voice_questions.wait_for_wake_word", return_value=b"")
@@ -374,7 +405,7 @@ class AnswerTest(unittest.TestCase):
             return None
 
         wake.side_effect = interrupt
-        self.dashboard.speak_voice_answer.side_effect = lambda _: recorder.return_value.close.assert_called_once()
+        self.dashboard.speak_voice_answer.side_effect = lambda *_, **__: recorder.return_value.close.assert_called_once()
         turn = self.questions._turn("default", Mock(), Mock(), ask, (PreviousTurn("prior", "history"),), True)
 
         self.assertEqual(turn, (VoiceAnswer(b"reply", "New question", "New reply"), ()))
@@ -382,11 +413,31 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(record.call_args_list[1].args[3], b"audio after second wake word")
         self.assertIn("prior", requests[0][1])
         self.assertNotIn("prior", requests[1][1])
-        self.dashboard.speak_voice_answer.assert_called_once_with(b"reply")
+        self.dashboard.speak_voice_answer.assert_called_once_with(b"reply", text="New reply")
         self.dashboard.end_voice_question.assert_called_once_with(False)
         self.assertEqual([c.args[0] for c in self.dashboard.set_voice_question_status.call_args_list],
                          ["thinking", "listening", "thinking"])
         recorder.return_value.close.assert_called_once()
+
+    def test_stop_words_cancel_current_playback_without_a_spoken_acknowledgement(self):
+        stopped = threading.Event()
+        playing = threading.Event()
+
+        def speak(*_, **__):
+            playing.set()
+            self.assertTrue(stopped.wait(1))
+
+        def microphone():
+            self.assertTrue(playing.wait(1))
+            return bytes(4800)
+
+        self.dashboard.speak_voice_answer.side_effect = speak
+        self.dashboard.cancel_voice_question.side_effect = stopped.set
+        recognizer = Recognizer({1: result(text="shut up")})
+        self.questions._speak_interruptibly(microphone, VoiceAnswer(b"audio", "", "old speech"), (recognizer,))
+
+        self.dashboard.cancel_voice_question.assert_called_once()
+        self.dashboard.speak_voice_answer.assert_called_once_with(b"audio", text="old speech", duplex=True)
 
     def test_reads_only_a_plain_key(self):
         with tempfile.TemporaryDirectory() as directory:

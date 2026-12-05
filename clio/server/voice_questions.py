@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .listening import (SAMPLE_RATE, START_SECONDS, WAKE_GRAMMAR, Recorder, record_question,
-                        wait_for_wake_word)
+                        wait_for_stop_request, wait_for_wake_word)
 from .realtime_voice import request_agent_answer, request_voice_answer
 
 FOLLOW_UP_SECONDS = 8.0
@@ -34,6 +34,8 @@ class VoiceConfig:
     api_key_file: str
     voice: str
     agent_id: str = ""
+    duplex: bool = False
+    german_stop_model: str = ""
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,16 @@ class VoiceQuestions:
                 return request_agent_answer(key, config.agent_id, question, context, allowed)
             return request_voice_answer(key, config.voice, question, REALTIME_INSTRUCTIONS + context, allowed)
 
+        stop_recognizers = None
+        if key and config.duplex:
+            stop_models = [model]
+            if os.path.isdir(config.german_stop_model):
+                try:
+                    stop_models.append(vosk.Model(config.german_stop_model))
+                except Exception as error:
+                    print(f"Clio's German stop commands are unavailable: {error}", file=sys.stderr, flush=True)
+            stop_recognizers = lambda: tuple(vosk.KaldiRecognizer(m, SAMPLE_RATE) for m in stop_models)
+
         failing = False
         idle = "ready" if key else "wakeOnly"
         speech_recognizer = (lambda: vosk.KaldiRecognizer(model, SAMPLE_RATE)) if key else None
@@ -137,7 +149,8 @@ class VoiceQuestions:
                 self._stopping.wait(0.1)
                 continue
             try:
-                self._conversation(config.microphone, wake_recognizer, speech_recognizer, ask)
+                self._conversation(config.microphone, wake_recognizer, speech_recognizer, ask,
+                                   stop_recognizers=stop_recognizers)
                 if failing:
                     failing = False
                     self._dashboard.set_voice_question_status(idle)
@@ -149,11 +162,12 @@ class VoiceQuestions:
                 self._stopping.wait(RETRY_SECONDS)
                 continue
 
-    def _conversation(self, microphone, wake_recognizer, speech_recognizer, ask) -> None:
+    def _conversation(self, microphone, wake_recognizer, speech_recognizer, ask, *, stop_recognizers=None) -> None:
         history: tuple[PreviousTurn, ...] = ()
         follow_up = False
         while self._listening():
-            result = self._turn(microphone, wake_recognizer, speech_recognizer, ask, history, follow_up)
+            result = self._turn(microphone, wake_recognizer, speech_recognizer, ask, history, follow_up,
+                                stop_recognizers=stop_recognizers)
             if result is None:
                 return
             answer, history = result
@@ -162,8 +176,8 @@ class VoiceQuestions:
             follow_up = True
 
     @contextmanager
-    def _microphone(self, microphone):
-        recorder = Recorder(microphone)
+    def _microphone(self, microphone, *, echo_cancelled=False):
+        recorder = Recorder(microphone, echo_cancelled=echo_cancelled)
         self._dashboard.set_microphone_open(True)
         try:
             yield recorder.read
@@ -173,10 +187,10 @@ class VoiceQuestions:
             finally:
                 self._dashboard.set_microphone_open(False)
 
-    def _turn(self, microphone, wake_recognizer, speech_recognizer, ask, history, follow_up):
+    def _turn(self, microphone, wake_recognizer, speech_recognizer, ask, history, follow_up, *, stop_recognizers=None):
         started = failed = False
         try:
-            with self._microphone(microphone) as read:
+            with self._microphone(microphone, echo_cancelled=stop_recognizers is not None) as read:
                 tail = b"" if follow_up else wait_for_wake_word(read, wake_recognizer(), self._listening)
                 if tail is None:
                     return None
@@ -199,9 +213,12 @@ class VoiceQuestions:
                     self._dashboard.set_voice_question_status("listening")
                     history = ()
                     wait = START_SECONDS
+                if answer is not None and stop_recognizers is not None and self._allowed():
+                    self._speak_interruptibly(read, answer, stop_recognizers())
             if answer is None or not self._allowed():
                 return None
-            self._dashboard.speak_voice_answer(answer.pcm)
+            if stop_recognizers is None:
+                self._dashboard.speak_voice_answer(answer.pcm, text=answer.answer_text)
             if self._allowed():
                 return answer, history
         except Exception as error:
@@ -213,6 +230,26 @@ class VoiceQuestions:
         finally:
             if started:
                 self._dashboard.end_voice_question(failed)
+
+    def _speak_interruptibly(self, read, answer, recognizers) -> None:
+        playback = Future()
+
+        def play():
+            try:
+                playback.set_result(self._dashboard.speak_voice_answer(answer.pcm, text=answer.answer_text, duplex=True))
+            except Exception as error:
+                playback.set_exception(error)
+
+        threading.Thread(target=play, daemon=True).start()
+        try:
+            if wait_for_stop_request(read, recognizers, lambda: self._allowed() and not playback.done()):
+                self._dashboard.cancel_voice_question()
+                print("Clio stopped speaking on request.", flush=True)
+        except Exception:
+            self._dashboard.cancel_voice_question()
+            playback.result()
+            raise
+        playback.result()
 
     def _wait_for_answer(self, read, wake_recognizer, ask, question, context):
         """Replies have no side effects until this thread has finished listening for a restart."""

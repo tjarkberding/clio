@@ -43,6 +43,8 @@ def start_voice_questions(dashboard: Dashboard):
         environment("CLIO_ELEVENLABS_KEY_FILE", "/run/secrets/elevenlabs_api_key"),
         environment("CLIO_ELEVENLABS_VOICE_ID", "rBkiq5ZQ43ogwd6i4uIQ"),
         environment("CLIO_ELEVENLABS_AGENT_ID", ""),
+        enabled("CLIO_VOICE_DUPLEX"),
+        environment("CLIO_VOSK_GERMAN_STOP_MODEL", "models/vosk-model-small-de-0.15"),
     ))
 
 
