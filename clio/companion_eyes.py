@@ -20,16 +20,18 @@ class EyePhase(Enum):
     CHILL = "chill"
     ATTENTIVE = "attentive"
     AWAY = "away"
+    DESK_AWAY = "desk_away"
     ANGRY = "angry"
     ANGRY_AWAY = "angry_away"
+    DESK_ANGRY = "desk_angry"
     SATISFIED = "satisfied"
     COMPLETE = "complete"
 
     @property
     def color(self) -> bytes:
-        if self in (EyePhase.ATTENTIVE, EyePhase.AWAY):
+        if self in (EyePhase.ATTENTIVE, EyePhase.AWAY, EyePhase.DESK_AWAY):
             return bytes((255, 203, 54))
-        if self in (EyePhase.ANGRY, EyePhase.ANGRY_AWAY):
+        if self in (EyePhase.ANGRY, EyePhase.ANGRY_AWAY, EyePhase.DESK_ANGRY):
             return bytes((243, 71, 74))
         return bytes((136, 223, 101))
 
@@ -217,7 +219,7 @@ def _neutral_eye(art: str, radius: int) -> bytes:
 
 
 def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
-    if phase in (EyePhase.ANGRY, EyePhase.ANGRY_AWAY):
+    if phase in (EyePhase.ANGRY, EyePhase.ANGRY_AWAY, EyePhase.DESK_ANGRY):
         if phase is EyePhase.ANGRY:
             pupil = (x / 4) ** 2 + ((y - 6) / 13) ** 2 <= 1
         else:
@@ -230,7 +232,9 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
         if art == "calm":
             return (x / 46) ** 2 + ((y + 11 - (x / 18) ** 2) / 10) ** 2 <= 1
         return _art_is_lit(x, y + 3, art, side)
-    if phase is EyePhase.AWAY and ((abs(x) <= 5 and -21 <= y <= 5) or x * x + (y - 15) ** 2 <= 32):
+    if phase in (EyePhase.AWAY, EyePhase.DESK_AWAY) and (
+        (abs(x) <= 5 and -21 <= y <= 5) or x * x + (y - 15) ** 2 <= 32
+    ):
         return False
     if phase in (EyePhase.SATISFIED, EyePhase.COMPLETE):
         return (x / 52) ** 2 + ((y + 14 - 22 * (x / 52) ** 2) / 11) ** 2 <= 1

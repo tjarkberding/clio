@@ -8,7 +8,9 @@ const phaseNames = { focus: 'Focus block', break: 'Short break', longBreak: 'Lon
 const eyePhaseNames = {
   booting: 'Waking up', chill: 'Chill', attentive: 'Neutral', away: 'Looking away',
   angry: 'Angry', angry_away: 'Angry · Looking away', satisfied: 'Satisfied', complete: 'Focus complete',
+  desk_away: 'Away from desk', desk_angry: 'Angry · Away from desk',
 };
+const deskEyeArt = { desk_away: 'away', desk_angry: 'angry_away' };
 const distractionNames = {
   absent: 'Away from desk',
   head_turned: 'Head turned away',
@@ -221,14 +223,15 @@ function renderControls() {
   for (const face of faces) {
     face.dataset.art = faceArt;
     face.dataset.active = active ? 'on' : 'off';
-    face.dataset.eyePhase = eyePhase;
+    face.dataset.eyePhase = deskEyeArt[eyePhase] ?? eyePhase;
   }
   const presence = detection?.present === true ? 'At desk'
     : detection?.present === false ? 'Away from desk' : 'Presence unknown';
   const live = distractionNames[detection?.reason] ?? presence;
+  const eyeSummary = deskEyeArt[eyePhase] || eyeLabel === live ? eyeLabel : `${eyeLabel} · ${live}`;
   const connection = connected ? 'Pi connected' : tracking ? 'Pi disconnected' : 'Local preview';
   find('#home-device-summary').textContent = !active ? 'Companion inactive'
-    : tracking ? (connected ? (eyeLabel === live ? eyeLabel : `${eyeLabel} · ${live}`) : connection)
+    : tracking ? (connected ? eyeSummary : connection)
       : `${faceArt[0].toUpperCase()}${faceArt.slice(1)} eyes · ${silentMode ? 'Silent mode' : 'Reminders on'}`;
   find('#preview-status').textContent = !active ? 'Inactive' : connection;
   const detectionSummary = find('#detection-summary');

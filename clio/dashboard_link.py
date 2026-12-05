@@ -18,6 +18,8 @@ SATISFIED_SECONDS = 2.0
 BOOT_SECONDS = 1.4
 COMPLETE_SECONDS = 1.4
 PHONE_EYE_SECONDS = 2.0
+DESK_AWAY_SECONDS = 2.0
+DESK_ANGRY_SECONDS = 10.0
 
 
 @dataclass
@@ -32,10 +34,21 @@ class Block:
     satisfied_until: float = 0.0
     phone_since: float | None = None
     phone_angry: bool = False
+    absent_since: float | None = None
 
     @property
     def learning_seconds(self) -> float:
         return self.previous_seconds + (self.status.learning_time if self.status else 0)
+
+    def desk_phase(self, now: float) -> EyePhase | None:
+        if self.absent_since is None:
+            return None
+        elapsed = now - self.absent_since
+        if elapsed >= DESK_ANGRY_SECONDS:
+            return EyePhase.DESK_ANGRY
+        if elapsed >= DESK_AWAY_SECONDS:
+            return EyePhase.DESK_AWAY
+        return None
 
 
 class DashboardLink:
@@ -94,7 +107,11 @@ class DashboardLink:
         if block and now >= block.deadline:
             self._finish_block(now)
         elif block:
-            was_angry = self._eyes_are_angry()
+            was_angry = self._eyes_are_angry(block.observed_at)
+            if self._someone_there:
+                block.absent_since = None
+            elif block.absent_since is None:
+                block.absent_since = now
             if phone_visible is True:
                 if block.phone_since is None:
                     block.phone_since = now
@@ -104,7 +121,7 @@ class DashboardLink:
                 block.phone_angry = False
             status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible)
             block.status = status
-            if self._eyes_are_angry():
+            if self._eyes_are_angry(now):
                 block.satisfied_until = 0.0
             elif was_angry:
                 block.satisfied_until = now + SATISFIED_SECONDS
@@ -118,8 +135,11 @@ class DashboardLink:
         if now >= self._next_report:
             self._next_report = now + REPORT_INTERVAL
             self._exchange(now)
-            if self._block is not None and self._block is not block and phone_visible is True:
-                self._block.phone_since = now
+            if self._block is not None and self._block is not block:
+                if phone_visible is True:
+                    self._block.phone_since = now
+                if not self._someone_there:
+                    self._block.absent_since = now
         self._show_eyes(now, position)
         return self._block.status if self._block else None
 
@@ -151,8 +171,13 @@ class DashboardLink:
         status = self._block.status if self._block else None
         return status.escalation_level if status else 0
 
-    def _eyes_are_angry(self) -> bool:
-        return bool(self._block and (self._block.phone_angry or self._escalation_level() > 0))
+    def _eyes_are_angry(self, now: float) -> bool:
+        if self._block is None:
+            return False
+        desk_phase = self._block.desk_phase(now)
+        if desk_phase is not None:
+            return desk_phase is EyePhase.DESK_ANGRY
+        return self._block.phone_angry or self._escalation_level() > 0
 
     def _eye_phase(self, now: float) -> EyePhase:
         block = self._block
@@ -162,9 +187,13 @@ class DashboardLink:
             if self._ready_at is not None and now - self._ready_at < BOOT_SECONDS:
                 return EyePhase.BOOTING
             return EyePhase.CHILL
+        desk_phase = block.desk_phase(now)
+        if desk_phase is not None:
+            return desk_phase
+        angry = self._eyes_are_angry(now)
         if self._looking_away:
-            return EyePhase.ANGRY_AWAY if self._eyes_are_angry() else EyePhase.AWAY
-        if self._eyes_are_angry():
+            return EyePhase.ANGRY_AWAY if angry else EyePhase.AWAY
+        if angry:
             return EyePhase.ANGRY
         if now < block.satisfied_until:
             return EyePhase.SATISFIED

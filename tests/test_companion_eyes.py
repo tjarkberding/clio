@@ -149,6 +149,10 @@ class CompanionEyesTest(unittest.TestCase):
             self.assertTrue(is_lit(frame, 80, 67))
             self.assertTrue(is_lit(frame, 80, 83))
             self.assertFalse(is_lit(frame, 80, 87))
+        eyes.show_phase(EyePhase.DESK_AWAY)
+        eyes.show_phase(EyePhase.DESK_ANGRY)
+        self.assertEqual(shown[0], shown[2])
+        self.assertEqual(shown[1], shown[3])
 
     def test_boot_blinks_twice_and_disable_ends_on_black(self):
         clock = Mock(return_value=0.0)
