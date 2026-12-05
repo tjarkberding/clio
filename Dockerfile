@@ -1,54 +1,34 @@
+FROM python:3.13-slim-trixie
+
 ARG CLIO_BUILD_PUSH_TO_TALK=OFF
-FROM debian:trixie-slim AS build
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        build-essential cmake libcpp-httplib-dev nlohmann-json3-dev pkg-config \
-    && rm -rf /var/lib/apt/lists/*
-
-ARG CLIO_BUILD_PUSH_TO_TALK
-RUN if [ "$CLIO_BUILD_PUSH_TO_TALK" = ON ]; then \
-        apt-get update \
-        && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            libcurl4-openssl-dev libgpiod-dev \
-        && rm -rf /var/lib/apt/lists/*; \
-    fi
-
-WORKDIR /src
-COPY CMakeLists.txt ./
-COPY src/ ./src/
-RUN cmake -S . -B /build -DCMAKE_BUILD_TYPE=Release -DCLIO_BUILD_PUSH_TO_TALK="$CLIO_BUILD_PUSH_TO_TALK" \
-    && cmake --build /build --parallel 2
-
-FROM debian:trixie-slim
-
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        alsa-utils curl libcpp-httplib0.18 tzdata \
+        alsa-utils tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system clio \
     && useradd --system --gid clio --home-dir /app --no-create-home clio \
     && install -d -o clio -g clio /app/data
 
-ARG CLIO_BUILD_PUSH_TO_TALK
+WORKDIR /app
+COPY requirements-voice.txt ./
 RUN if [ "$CLIO_BUILD_PUSH_TO_TALK" = ON ]; then \
-        apt-get update \
-        && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates libcurl4t64 libgpiod3 \
-        && rm -rf /var/lib/apt/lists/*; \
+        pip install --no-cache-dir -r requirements-voice.txt; \
     fi
 
-WORKDIR /app
-COPY --from=build /build/clio /usr/local/bin/clio
-COPY public/ /app/public/
+# Das Dashboard braucht weder Kamera noch MediaPipe, nur diese Teile des Pakets.
+COPY clio/*.py ./clio/
+COPY clio/server/ ./clio/server/
+COPY public/ ./public/
 
 ENV CLIO_HOST=0.0.0.0 \
     CLIO_PORT=8080 \
     CLIO_PUBLIC_DIR=/app/public \
-    CLIO_DATA_DIR=/app/data
+    CLIO_DATA_DIR=/app/data \
+    PYTHONUNBUFFERED=1
 
 USER clio
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -fsS "http://127.0.0.1:${CLIO_PORT}/api/health" || exit 1
-CMD ["clio"]
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['CLIO_PORT'] + '/api/health', timeout=2)"
+CMD ["python", "-m", "clio.server"]

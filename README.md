@@ -1,12 +1,14 @@
 # Clio dashboard
 
-Run the C++ dashboard with Docker Compose on a development machine or a Raspberry Pi 5 running a 64-bit OS. On the Pi, the Python Companion provides live recognition and learning time.
+Run the dashboard with Docker Compose on a development machine or a Raspberry Pi 5 running a 64-bit OS. On the Pi, the Companion provides live recognition and learning time.
 
 ```sh
 docker compose up --build -d
 ```
 
 Open [Clio on this computer](http://127.0.0.1:8080). The welcome page shows the current week's productivity. The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, and the animated paper-ball reminder. **Productivity** shows the daily breakdown. **Pomodoro** configures focus sessions and breaks.
+
+Without Docker, run `python -m clio.server` from the project directory. It needs no extra packages and uses the timer-based preview unless `CLIO_TRACKING=companion` is set. Push-to-talk also needs `pip install -r requirements-voice.txt`.
 
 The named `clio-data` volume preserves settings and tracked time between container restarts. Stop the dashboard with `docker compose down`.
 
@@ -36,7 +38,7 @@ Run `aplay -l` on the Pi to list playback hardware and `aplay -L` to see ALSA de
 
 Clio plays the bundled **Refocus** and **Return to desk** clips offline. Each starts with a meow and uses an ElevenLabs character voice with a soft purr mixed under the words. You can preview both reminders or the standalone **Meow** from **Voice reminders** in the Companion tab. Silent mode stops both the browser preview and the Pi speaker.
 
-During a focus block, Clio speaks once per distraction when it reaches 20 seconds. A visible face selects “Hey. Back to the task. You’ve got this.” An absent face selects “Come on back. Your focus block is still running.”
+During a focus block, Clio speaks once per distraction when it reaches the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds. A visible face selects “Hey. Back to the task. You’ve got this.” An absent face selects “Come on back. Your focus block is still running.”
 
 ## Push-to-talk on Raspberry Pi 5
 
@@ -80,11 +82,13 @@ Start the dashboard on the Pi and set up the [camera and Python environment](doc
 python -m clio --dashboard-url http://127.0.0.1:8080
 ```
 
+On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. `scripts/clio.sh stop`, `status` and `logs` manage them. The services last until you stop them or reboot the Pi.
+
 Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they differ from the defaults. You can also set `CLIO_DASHBOARD_URL` in the Companion's environment. Running `python -m clio` without a dashboard URL keeps the standalone hardware test.
 
 The Companion tab shows **Pi connected** and the current detection. Start, skip, and end focus blocks with the dashboard's Pomodoro controls. During a focus block, the Python Companion reports its cumulative learning time, including deductions determined by the detection logic. Home and Productivity use that measured total. The Pomodoro tab shows learning time next to elapsed time. Each block is assigned to its start date for daily and weekly statistics.
 
-The eyes are light green when the desk is empty or during a break. They turn yellow when you sit down, even before starting a focus block, and follow your face when **Follow face with eyes** is on. A sustained distraction makes the eyes red at the first reminder threshold of ten seconds by default. A phone in the camera's view makes the eyes red on detection. Outside a focus block the reactions are visual. The learning-time deduction still follows the configured tolerance during a block.
+The eyes are light green when the desk is empty or during a break. They turn yellow when you sit down, even before starting a focus block, and follow your face when **Follow face with eyes** is on. During a focus block, a sustained distraction, including a visible phone, makes the eyes red at the first escalation level (10 seconds by default). Outside a focus block nothing counts as a distraction and the eyes never turn red.
 
 The connection uses `POST /api/companion` for presence, normalized face coordinates, distraction status, and learning time. Camera images stay on the Pi. After five seconds without a report, the dashboard marks the Pi disconnected and keeps the last reported total. The existing `POST /api/observation` endpoint still accepts normalized gaze and optional productivity updates for timer-based clients.
 

@@ -64,7 +64,7 @@ def main() -> None:
             companion_eyes = AllCompanionEyes(ConsoleCompanionEyes(), CompanionEyes(show))
             if args.dashboard_url:
                 companion = DashboardLink(args.dashboard_url, companion_eyes, settings,
-                                          args.closed_score, args.max_lowered)
+                                          args.closed_score, args.max_lowered, print_summary)
                 print("Fokus im Dashboard starten.", flush=True)
             else:
                 companion = Companion(companion_eyes, settings, args.closed_score, args.max_lowered)
@@ -97,6 +97,10 @@ class AllCompanionEyes:
     def update(self, escalation_level: int) -> None:
         self._console.update(escalation_level)
         self._displays.update(escalation_level)
+
+    def report_level(self, escalation_level: int) -> None:
+        """Nur als Text; im Dashboard-Modus zeigen die Displays Phasen."""
+        self._console.update(escalation_level)
 
     def set_face_art(self, face_art: str) -> None:
         self._displays.set_face_art(face_art)
@@ -160,12 +164,17 @@ def run(
         companion.finish(now)
         return
     status = companion.command(Command.END, now)
-    for distraction in companion.timeline(now):
+    print_summary(start, companion.timeline(now), status)
+
+
+def print_summary(start: float, timeline, status) -> None:
+    """Zeitleiste und Lernzeit, die Zeiten relativ zu start."""
+    for distraction in timeline:
         print(
             f"Ablenkung von {distraction.start - start:.0f} s bis {distraction.end - start:.0f} s: "
             f"{REASON_NAMES[distraction.reason]}"
         )
-    print(f"Lernzeit: {status.learning_time:.0f} s von {status.block_time:.0f} s")
+    print(f"Lernzeit: {status.learning_time:.0f} s von {status.block_time:.0f} s", flush=True)
 
 
 def describe(status, present: bool, yaw: float | None, found: bool, fps: float) -> str:
