@@ -79,6 +79,8 @@ Abhilfe wäre eine Kamera möglichst in Arbeitsrichtung (Arbeitsrichtung nahe 0)
 
 Späterer Lauf mit Displays (Arbeitsrichtung -14 Grad): Mäßiges Wegdrehen nach rechts (etwa -50 Grad) machte die Companion-Augen böse. Ganz über die Schulter nach rechts ging das Gesicht verloren, die Companion-Augen blieben ruhig.
 
+Mit ADR 0006 (zwei der letzten fünf Bilder), Arbeitsrichtung -20 Grad, eine Person: Mäßig rechts, ganz rechts und ganz links machten die Companion-Augen auf den Displays jeweils nach 10 s böse, Zurückdrehen machte sie ruhig. Das ersetzt die Einschränkung beim Wegdrehen nach rechts aus den früheren Läufen. Tiefes Lesen ist mit dieser Regel nur an einer Aufzeichnung nachgerechnet (nichts gezählt), nicht live geprüft.
+
 ## Kopfdrehung
 
 `clio.face` gibt die rohe Kopfdrehung mit aus: 0 zur Kamera, zur eigenen linken Seite positiv, geglättet mit dem Median der letzten 0,5 s. Ohne erkanntes Gesicht ist sie unbekannt.
