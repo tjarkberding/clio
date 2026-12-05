@@ -115,11 +115,11 @@ svg:not(.icon-library) { width: 20px; height: 20px; fill: none; stroke: currentC
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 67%; height: 28%; margin: 0; border: 0; border-radius: 60% 60% 48% 48%; clip-path: none; background: var(--eye); }
 .face[data-eye-phase="chill"][data-art="calm"] i::before { width: 59%; }
 .face[data-eye-phase="chill"][data-art="cat"] i::after { display: none; }
-.face[data-eye-phase="attentive"] i::before { box-sizing: border-box; width: 73%; height: 72%; margin: 0; border: 2px solid var(--eye); border-radius: 50%; clip-path: none; background: transparent; rotate: 0deg; }
+.face[data-eye-phase="attentive"] i::before { width: 73%; height: 72%; margin: 0; border: 0; border-radius: 50%; clip-path: none; background: var(--eye); rotate: 0deg; }
 .face[data-eye-phase="attentive"][data-art="pixel"] i::before { border-radius: 3px; }
 .face[data-eye-phase="attentive"][data-art="calm"] i::before { width: 66%; height: 66%; }
 .face[data-eye-phase="attentive"] i::after,
-.face[data-eye-phase="attentive"] i + i::after { display: block; position: absolute; inset: 21% 27%; width: auto; height: auto; margin: 0; border-radius: 0; rotate: 0deg; background: var(--eye); mask: url("/kit-nova-iris.svg") center / contain no-repeat; }
+.face[data-eye-phase="attentive"] i + i::after { display: block; position: absolute; inset: 24% 29%; width: auto; height: auto; margin: 0; border-radius: 0; rotate: 0deg; background: #000; mask: url("/kit-nova-iris.svg") center / contain no-repeat; }
 .face[data-active="off"] i::before, .face[data-active="off"] i::after { opacity: 0; }
 .mini-face { margin: 16px 0 8px; }
 

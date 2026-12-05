@@ -102,11 +102,11 @@ def _phase_is_lit(x: int, y: int, phase: EyePhase, art: str, side: int) -> bool:
             return (x / 46) ** 2 + ((y + 11 - (x / 18) ** 2) / 10) ** 2 <= 1
         return _art_is_lit(x, y + 3, art, side)
     if _kit_nova_iris(x, y):
-        return True
+        return False
     if art == "pixel":
-        return _stepped_eye(x, y, 55, 40) and not _stepped_eye(x, y, 51, 36)
+        return _stepped_eye(x, y, 55, 40)
     width, height = (56, 42) if art == "cat" else (51, 37)
-    return (x / width) ** 2 + (y / height) ** 2 <= 1 < (x / (width - 3)) ** 2 + (y / (height - 3)) ** 2
+    return (x / width) ** 2 + (y / height) ** 2 <= 1
 
 
 def _stepped_eye(x: int, y: int, width: int, height: int) -> bool:

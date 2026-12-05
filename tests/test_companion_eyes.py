@@ -35,7 +35,7 @@ def eye_edges(frame):
 
 
 class CompanionEyesTest(unittest.TestCase):
-    def test_neutral_iris_has_eight_kit_nova_petals_and_dark_gaps(self):
+    def test_neutral_iris_has_eight_black_kit_nova_petals_on_yellow(self):
         rendered = []
         eyes = CompanionEyes(lambda *frames: rendered.extend(frames))
         for art in ("cat", "pixel", "calm"):
@@ -44,9 +44,10 @@ class CompanionEyesTest(unittest.TestCase):
         self.assertEqual(len(rendered), 6)
         for frame in rendered:
             for dx, dy in ((25, 0), (-25, 0), (0, 25), (0, -25), (17, 17), (17, -17), (-17, 17), (-17, -17)):
-                self.assertTrue(is_lit(frame, 80 + dx, 64 + dy))
-            for dx, dy in ((21, 9), (-21, 9), (9, -21), (-9, -21)):
                 self.assertFalse(is_lit(frame, 80 + dx, 64 + dy))
+            for dx, dy in ((21, 9), (-21, 9), (9, -21), (-9, -21)):
+                self.assertTrue(is_lit(frame, 80 + dx, 64 + dy))
+            self.assertTrue(is_lit(frame, 80 + 34, 64))
 
     def test_phase_colors_and_following_on_both_displays(self):
         shown = []
