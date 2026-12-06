@@ -56,9 +56,9 @@ class KeyboardMappingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "außerhalb"):
             joint_angle_command(2, 95.0)
 
-    def test_elbow_angle_command_accepts_full_turn_from_zero(self) -> None:
-        self.assertEqual(joint_angle_command(3, 360.0)["angle"], 360.0)
-        self.assertEqual(joint_angle_command(3, -360.0)["angle"], -360.0)
+    def test_elbow_angle_command_has_no_turn_limit(self) -> None:
+        self.assertEqual(joint_angle_command(3, 1080.0)["angle"], 1080.0)
+        self.assertEqual(joint_angle_command(3, -1080.0)["angle"], -1080.0)
 
     def test_elbow_step_can_cross_the_old_180_degree_limit(self) -> None:
         connection = FakeTrackingConnection()
@@ -99,7 +99,7 @@ class KeyboardMappingTests(unittest.TestCase):
             )
             self.assertAlmostEqual(command["angle"], angle)
 
-    def test_elbow_step_can_complete_one_turn_from_its_starting_angle(self) -> None:
+    def test_elbow_steps_have_no_turn_limit_from_the_starting_angle(self) -> None:
         connection = FakeTrackingConnection()
         controller = RoArmController(connection)
         start_deg = 30.4
@@ -115,20 +115,15 @@ class KeyboardMappingTests(unittest.TestCase):
             "read_state",
             return_value=state,
         ):
-            for _ in range(6):
+            for _ in range(7):
                 controller.step_elbow(60.0, 20.0)
-            self.assertAlmostEqual(controller.step_elbow(-360.0, 20.0), start_deg)
-            self.assertAlmostEqual(controller.step_elbow(-360.0, 20.0), start_deg - 360.0)
-            self.assertAlmostEqual(controller.step_elbow(360.0, 20.0), start_deg)
-            with self.assertRaisesRegex(ValueError, "außerhalb"):
-                controller.step_elbow(360.1, 20.0)
+            for _ in range(14):
+                controller.step_elbow(-60.0, 20.0)
 
         commands = [json.loads(command) for command in connection.writes]
-        self.assertAlmostEqual(commands[5]["angle"], start_deg + 360.0)
-        self.assertAlmostEqual(commands[6]["angle"], start_deg)
-        self.assertAlmostEqual(commands[7]["angle"], start_deg - 360.0)
-        self.assertAlmostEqual(commands[8]["angle"], start_deg)
-        self.assertEqual(len(commands), 9)
+        self.assertAlmostEqual(commands[6]["angle"], start_deg + 420.0)
+        self.assertAlmostEqual(commands[-1]["angle"], start_deg - 420.0)
+        self.assertEqual(len(commands), 21)
 
     def test_elbow_can_start_from_feedback_above_360_degrees(self) -> None:
         connection = FakeTrackingConnection()

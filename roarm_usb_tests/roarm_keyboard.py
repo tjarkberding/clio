@@ -19,8 +19,6 @@ JOINT_FIELDS = {1: "b", 2: "s"}
 JOINT_TORQUE_FIELDS = {1: "torswitchB", 2: "torswitchS"}
 JOINT_LIMITS_DEG = {1: (-180.0, 180.0), 2: (-180.0, 90.0)}
 ELBOW_JOINT = 3
-ELBOW_LIMITS_DEG = (-360.0, 360.0)
-ELBOW_TRAVEL_FROM_START_DEG = 360.0
 STEP_DEG = 15.0
 SPEED_DEG_S = 100.0
 ACCELERATION_DEG_S2 = 5.0
@@ -64,27 +62,19 @@ def next_target(joint: int, current_deg: float, delta_deg: float) -> float:
 def joint_angle_command(
     joint: int,
     angle_deg: float,
-    *,
-    elbow_limits_deg: tuple[float, float] | None = None,
 ) -> dict[str, int | float]:
-    if joint == ELBOW_JOINT:
-        limits = ELBOW_LIMITS_DEG if elbow_limits_deg is None else elbow_limits_deg
-    elif joint in JOINT_LIMITS_DEG:
-        if elbow_limits_deg is not None:
-            raise ValueError("Benutzerdefinierte Grenzen sind nur für den Ellenbogen erlaubt.")
-        limits = JOINT_LIMITS_DEG[joint]
-    else:
+    limits = JOINT_LIMITS_DEG.get(joint)
+    if joint != ELBOW_JOINT and limits is None:
         raise ValueError(f"Nicht unterstütztes Gelenk: {joint}")
-    if not all(math.isfinite(value) for value in limits) or limits[0] > limits[1]:
-        raise ValueError("Gelenkgrenzen müssen endlich und aufsteigend sein.")
     if not math.isfinite(angle_deg):
         raise ValueError("Zielwinkel ist ungültig.")
-    lower, upper = limits
-    if not lower <= angle_deg <= upper:
-        raise ValueError(
-            f"Ziel {angle_deg:.1f}° außerhalb des Bereichs "
-            f"{lower:.0f}° bis {upper:.0f}°."
-        )
+    if limits is not None:
+        lower, upper = limits
+        if not lower <= angle_deg <= upper:
+            raise ValueError(
+                f"Ziel {angle_deg:.1f}° außerhalb des Bereichs "
+                f"{lower:.0f}° bis {upper:.0f}°."
+            )
     return {
         "T": 121,
         "joint": joint,
@@ -175,7 +165,6 @@ class RoArmController:
     def __init__(self, connection: serial.Serial) -> None:
         self.connection = connection
         self._elbow_target_deg: float | None = None
-        self._elbow_start_deg: float | None = None
 
     def read_state(self) -> dict[str, Any]:
         model, state = read_feedback(self.connection, timeout=1.0)
@@ -199,10 +188,9 @@ class RoArmController:
         if not math.isfinite(target_deg):
             raise RuntimeError("Ellenbogen-Winkel ist nicht endlich.")
         self._elbow_target_deg = target_deg
-        self._elbow_start_deg = target_deg
 
     def step_elbow(self, delta_deg: float, speed_deg_s: float) -> float:
-        if self._elbow_target_deg is None or self._elbow_start_deg is None:
+        if self._elbow_target_deg is None:
             raise RuntimeError("Ellenbogen-Zielwinkel wurde noch nicht initialisiert.")
         if not math.isfinite(delta_deg):
             raise ValueError("Ellenbogen-Schritt muss endlich sein.")
@@ -213,23 +201,7 @@ class RoArmController:
             )
 
         target_deg = self._elbow_target_deg + delta_deg
-        elbow_limits_deg = (
-            self._elbow_start_deg - ELBOW_TRAVEL_FROM_START_DEG,
-            self._elbow_start_deg + ELBOW_TRAVEL_FROM_START_DEG,
-        )
-        if math.isclose(
-            target_deg, elbow_limits_deg[0], rel_tol=0.0, abs_tol=1e-9
-        ):
-            target_deg = elbow_limits_deg[0]
-        elif math.isclose(
-            target_deg, elbow_limits_deg[1], rel_tol=0.0, abs_tol=1e-9
-        ):
-            target_deg = elbow_limits_deg[1]
-        command = joint_angle_command(
-            ELBOW_JOINT,
-            target_deg,
-            elbow_limits_deg=elbow_limits_deg,
-        )
+        command = joint_angle_command(ELBOW_JOINT, target_deg)
         state = self.read_state()
         for joint, torque_field in JOINT_TORQUE_FIELDS.items():
             if state.get(torque_field) != 1:

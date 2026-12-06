@@ -27,6 +27,7 @@ MAX_TRACK_DEVIATION_DEG = 180.0
 TRACKING_SENSITIVITY = 10.0
 TRACK_UPDATE_INTERVAL_S = 0.5
 TRACK_DEAD_BAND_DEG = 0.01
+START_SHOULDER_DEG = -75.0
 MANUAL_OFFSET_STEP_DEG = 15.0
 ELBOW_STEP_DEG = 60.0
 ELBOW_SPEED_MULTIPLIER = 20.0
@@ -166,8 +167,8 @@ def image_center_to_joint_targets(
     horizontal_angle *= TRACKING_SENSITIVITY
     vertical_angle *= TRACKING_SENSITIVITY
 
-    # Positive base angles point left; negative shoulder angles point upward.
-    return base_center_deg - horizontal_angle, shoulder_center_deg - vertical_angle
+    # Positive base angles point left; upward cheek movement increases the shoulder angle.
+    return base_center_deg - horizontal_angle, shoulder_center_deg + vertical_angle
 
 
 def clamp_to_start_window(
@@ -505,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
         controller = RoArmController(connection)
         state = controller.enable_required_torque()
         controller.set_elbow_target_from_state(state)
+        state = controller.move_to(2, START_SHOULDER_DEG)
         start_base_deg = math.degrees(state["b"])
         start_shoulder_deg = math.degrees(state["s"])
         if not JOINT_LIMITS_DEG[1][0] <= start_base_deg <= JOINT_LIMITS_DEG[1][1]:

@@ -1,14 +1,18 @@
+import math
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from roarm_usb_tests.roarm_face_tracker import (
     GreenCenter,
+    START_SHOULDER_DEG,
     camera_python_path,
     clamp_to_start_window,
     elbow_command_speed_deg_s,
     image_center_to_joint_targets,
+    main,
     parse_green_center,
     parse_tracker_key,
     rate_limited_target,
@@ -67,7 +71,17 @@ class ImageToJointTests(unittest.TestCase):
         center = GreenCenter(x=0, y=0, width=101, height=101)
         base, shoulder = image_center_to_joint_targets(center, 90.0, 0.0, 0.0)
         self.assertAlmostEqual(base, 450.0)
-        self.assertAlmostEqual(shoulder, -450.0)
+        self.assertAlmostEqual(shoulder, 450.0)
+
+    def test_vertical_cheek_movement_moves_shoulder_in_the_opposite_direction(self) -> None:
+        _, upper_shoulder = image_center_to_joint_targets(
+            GreenCenter(x=50, y=0, width=101, height=101), 90.0, 0.0, -75.0
+        )
+        _, lower_shoulder = image_center_to_joint_targets(
+            GreenCenter(x=50, y=100, width=101, height=101), 90.0, 0.0, -75.0
+        )
+        self.assertGreater(upper_shoulder, -75.0)
+        self.assertLess(lower_shoulder, -75.0)
 
     def test_clamps_targets_to_start_pose_and_joint_limits(self) -> None:
         self.assertEqual(clamp_to_start_window(200.0, 170.0, 1), 180.0)
@@ -137,7 +151,7 @@ class ImageToJointTests(unittest.TestCase):
                 max_deviation_deg=70.0,
             )
 
-        self.assertEqual(controller.commands, [({1: 10.0, 2: -10.0}, 20.0)])
+        self.assertEqual(controller.commands, [({1: 10.0, 2: 10.0}, 20.0)])
 
     def test_tracker_applies_offsets_and_elbow_step_and_reset(self) -> None:
         class FakeController:
@@ -184,6 +198,57 @@ class ImageToJointTests(unittest.TestCase):
             controller.elbow_steps,
             [(60.0, 100.0), (-60.0, 100.0)],
         )
+
+
+class StartupPoseTests(unittest.TestCase):
+    def test_moves_shoulder_to_minus_75_before_tracking(self) -> None:
+        initial_state = {"b": math.radians(10.0), "s": 0.0, "e": math.radians(30.0)}
+        start_state = {
+            "b": math.radians(10.0),
+            "s": math.radians(START_SHOULDER_DEG),
+            "e": math.radians(30.0),
+        }
+        controller = Mock()
+        controller.enable_required_torque.return_value = initial_state
+        controller.move_to.return_value = start_state
+        camera_process = Mock(stdout=[], returncode=0)
+        camera_process.poll.return_value = 0
+
+        with (
+            patch("builtins.input", return_value="j"),
+            patch(
+                "roarm_usb_tests.roarm_face_tracker.discover_port",
+                return_value="/dev/fake",
+            ),
+            patch("roarm_usb_tests.roarm_face_tracker.serial.Serial") as serial,
+            patch(
+                "roarm_usb_tests.roarm_face_tracker.RoArmController",
+                return_value=controller,
+            ),
+            patch(
+                "roarm_usb_tests.roarm_face_tracker.start_face_safety_camera",
+                return_value=camera_process,
+            ),
+            patch("roarm_usb_tests.roarm_face_tracker.track_centers") as track,
+        ):
+            serial.return_value.is_open = True
+            result = main(
+                [
+                    "--camera-python",
+                    sys.executable,
+                    "--camera-hfov-deg",
+                    "70",
+                    "--camera-center-base-deg",
+                    "10",
+                    "--startup-delay",
+                    "0",
+                ]
+            )
+
+        self.assertEqual(result, 0)
+        controller.move_to.assert_called_once_with(2, START_SHOULDER_DEG)
+        self.assertEqual(track.call_args.args[3], START_SHOULDER_DEG)
+        self.assertEqual(track.call_args.args[7], START_SHOULDER_DEG)
 
 
 if __name__ == "__main__":

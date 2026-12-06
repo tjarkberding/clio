@@ -64,7 +64,9 @@ bleibt beim Beenden eingeschaltet.
 Die Nachführung verwendet die separate MediaPipe-Anwendung und deren
 Laptop-Kamera. Die Action-Cam bleibt am RoArm befestigt. Aus dem grünen
 Wangenmittelpunkt wird anhand des horizontalen Sichtwinkels die Richtung für
-Basis und Schulter berechnet. Die Eingabe muss kalibriert sein:
+Basis und Schulter berechnet. Beim Start fährt die Schulter auf −75°; bewegt
+sich die Wange im Bild nach oben oder unten, bewegt sich die Schulter jeweils
+in die entgegengesetzte Richtung. Die Eingabe muss kalibriert sein:
 
 - `--camera-hfov-deg`: horizontaler Sichtwinkel der Laptop-Kamera; den Wert
   anhand ihrer Spezifikation ermitteln.
@@ -73,7 +75,7 @@ Basis und Schulter berechnet. Die Eingabe muss kalibriert sein:
   der Action-Cam auf einen mittigen Referenzpunkt bestimmen. Positive
   Basiswinkel entsprechen der Linksdrehung.
 - `--camera-center-shoulder-deg`: optionaler Schulterwinkel für die Bildmitte;
-  ohne Angabe wird die Schulter-Startposition verwendet.
+  ohne Angabe wird die Schulter-Startposition von −75° verwendet.
 
 Beispiel (Werte durch die gemessenen Kalibrierwerte ersetzen):
 
@@ -91,9 +93,9 @@ beendet die Nachführung. Bei fokussiertem Kamerafenster verschieben **← / →
 den Basis-Offset und **↑ / ↓** den Schulter-Offset jeweils um 15°; die Offsets
 bleiben für die laufende Nachführung erhalten. **t** bewegt den Ellenbogen pro
 Tastendruck um +60°; **r** setzt den Ellenbogen auf die beim Start gemessene
-Position zurück. Der Ellenbogen kann pro Sitzung jeweils 360° vom Startwinkel
-in beide Richtungen bewegt werden. Für t/r wird die gewählte Geschwindigkeit
-erhöht und bei 100°/s begrenzt.
+Position zurück. Für den Ellenbogen gibt es keine softwareseitige
+Umdrehungsbegrenzung; für t/r wird die gewählte Geschwindigkeit erhöht und
+bei 100°/s begrenzt.
 Wangen-Koordinaten werden höchstens zweimal pro Sekunde
 ausgegeben und verarbeitet, damit der Controller nicht mit alten Positionen
 überlastet wird. Die Wangen-Nachführung verstärkt den berechneten Winkel um den
