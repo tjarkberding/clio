@@ -13,7 +13,7 @@ WRIST, THUMB_BASE, THUMB_TIP, MIDDLE_BASE = 0, 2, 4, 9
 # Zeige- bis kleiner Finger: (Mittelgelenk, Spitze).
 FINGERS = ((6, 8), (10, 12), (14, 16), (18, 20))
 # Abstände als Vielfaches der Handlänge (Handgelenk bis Grundgelenk Mittelfinger).
-# Startwerte, noch nicht an echten Händen gemessen.
+# Startwerte; am Pi hat die Erkennung damit funktioniert (06.12.2026), Maße wurden nicht erhoben.
 THUMB_RISE = 0.4  # Daumenspitze mindestens so weit über dem Daumengrundgelenk
 THUMB_ABOVE = 0.3  # und so weit über dem höchsten Punkt der anderen Finger
 

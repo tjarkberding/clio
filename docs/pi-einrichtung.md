@@ -133,7 +133,9 @@ Noch nicht am Pi geprüft:
 - Bildrate zusammen mit Pose, Gesicht und Handysuche
 - ob die Pose die Handgelenke beim Herz zuverlässig sieht
 - Fehlauslösungen über längeres Arbeiten
-- Daumen hoch: ob die Regel echte Hände erkennt; ihre Schwellen sind Startwerte
+- Daumen hoch: Fehlauslösungen, solange Clio meckert
+
+Der Daumen hoch selbst hat am Pi funktioniert (06.12.2026).
 
 ## Kopfdrehung
 
