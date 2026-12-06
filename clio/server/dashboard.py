@@ -356,6 +356,11 @@ class Dashboard:
             self._cue = None
             self._playback.stop_reminder()
             return
+        # Stufe 0 trotz Ablenkung: beschwichtigt; auch eine laufende Ansage verstummt.
+        if self._detection and self._detection.level == 0:
+            self._cue = None
+            self._playback.stop_reminder()
+            distraction.handled = False  # steigt die Stufe wieder, ist eine Ansage fällig
         # Der Companion meldet die Eskalationsstufe; sie entscheidet über die Ansage.
         if self._detection:
             due = self._detection.level >= VOICE_LEVEL

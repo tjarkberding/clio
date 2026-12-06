@@ -56,7 +56,8 @@ class DashboardLink:
     """Der Dashboard-Timer gibt die Blöcke vor. Companion berechnet ihre Lernzeit.
 
     Die Herz-Geste gilt in den Blöcken und in den Pausen des Timers, aber nicht,
-    solange die Companion-Augen böse sind.
+    solange die Companion-Augen böse sind. Ein Daumen hoch beschwichtigt den
+    Companion im Block: Augen und gemeldete Stufe sind dann wie ohne Anlass.
 
     Ohne Fokusblock zeigen die Companion-Augen den Start, das Blockende oder den Ruhezustand.
 
@@ -104,6 +105,7 @@ class DashboardLink:
         position: tuple[float, float] | None = None,
         phone_visible: bool | None = None,
         heart_found: bool | None = None,
+        thumb_found: bool | None = None,
     ) -> UnitStatus | None:
         if self._ready_at is None:
             self._ready_at = now
@@ -127,7 +129,7 @@ class DashboardLink:
                 block.phone_since = None
                 block.phone_angry = False
             status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible,
-                                           heart_found, heart_blocked=self._eyes_are_angry(now))
+                                           heart_found, self._angry_beside_learning(now), thumb_found)
             block.status = status
             if self._eyes_are_angry(now):
                 block.satisfied_until = 0.0
@@ -178,17 +180,30 @@ class DashboardLink:
         companion.command(Command.START, now)
         return companion
 
+    @property
+    def is_angry(self) -> bool:
+        """Ob die Companion-Augen nach dem letzten Bild böse sind."""
+        return self._block is not None and self._eyes_are_angry(self._block.observed_at)
+
     def _escalation_level(self) -> int:
-        status = self._block.status if self._block else None
-        return status.escalation_level if status else 0
+        block = self._block
+        if not block or not block.status or block.companion.appeased:
+            return 0
+        return block.status.escalation_level
 
     def _eyes_are_angry(self, now: float) -> bool:
-        if self._block is None:
+        if self._block is None or self._block.companion.appeased:
             return False
+        if self._block.desk_phase(now) is None and self._escalation_level() > 0:
+            return True
+        return self._angry_beside_learning(now)
+
+    def _angry_beside_learning(self, now: float) -> bool:
+        """Ob Handy oder leerer Platz die Augen böse machen, auch ohne Eskalationsstufe."""
         desk_phase = self._block.desk_phase(now)
         if desk_phase is not None:
             return desk_phase is EyePhase.DESK_ANGRY
-        return self._block.phone_angry or self._escalation_level() > 0
+        return self._block.phone_angry
 
     def _eye_phase(self, now: float) -> EyePhase:
         if self._heart.joyful(now):

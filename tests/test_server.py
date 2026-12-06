@@ -103,6 +103,27 @@ class DashboardTest(unittest.TestCase):
         voice = self.dashboard.state(now + 1)["voice"]
         self.assertEqual((voice["cue"], voice["sequence"]), ("refocus", 1))
 
+    def test_an_announcement_stops_when_the_companion_is_appeased(self):
+        self.start()
+        self.dashboard._playback = playback = Mock()
+        now = NOON + 100
+        self.dashboard.report_companion(
+            report(self.learning(now, 80), "phone", 2, 20, "angry"), now)
+        playback.play.assert_called_once_with("refocus")
+        playback.stop_reminder.reset_mock()
+
+        # Nach dem Daumen hoch: Die Ablenkung läuft weiter, die Stufe ist 0.
+        self.dashboard.report_companion(
+            report(self.learning(now + 1, 80), "phone", 0, 21), now + 1)
+        playback.stop_reminder.assert_called()
+        self.assertIsNone(self.dashboard.state(now + 1)["voice"]["cue"])
+        playback.play.assert_called_once()
+
+        # Danach weggegangen: Der Companion meckert wieder.
+        self.dashboard.report_companion(
+            report(self.learning(now + 2, 80), "absent", 2, 22, "desk_angry"), now + 2)
+        playback.play.assert_called_with("return-to-desk")
+
     def test_invalid_reports_are_refused(self):
         for bad in ({**report(), "escalationLevel": 4}, {**report(), "reason": "bored"},
                     {**report(), "x": 2}, {**report(), "extra": 1},

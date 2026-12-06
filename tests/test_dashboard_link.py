@@ -96,6 +96,37 @@ class DashboardLinkTest(unittest.TestCase):
                 link.frame(step / 10, True, 0, None, None, phone_visible=False, heart_found=True)
             eyes.show_phase.assert_called_with(EyePhase.HEART)
 
+    def test_a_thumbs_up_silences_the_angry_eyes_and_all_levels_of_this_interruption(self):
+        with Dashboard() as dashboard:
+            link, eyes = dashboard.link, dashboard.eyes
+            dashboard.play(0, 3, phone_visible=True)  # böse nach 2 s, weit unter der Toleranzschwelle
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            self.assertTrue(link.is_angry)
+
+            dashboard.play(3.1, 4.5, phone_visible=True, thumb_found=True)
+            eyes.show_phase.assert_called_with(EyePhase.SATISFIED)
+            self.assertFalse(link.is_angry)
+
+            dashboard.play(4.6, 50, phone_visible=True, thumb_found=False)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 0)
+            self.assertEqual(dashboard.reports[-1]["reason"], "phone")
+            self.assertEqual({call.args for call in eyes.report_level.call_args_list}, {(0,)})
+
+            dashboard.play(50.1, 56)
+            dashboard.play(56.1, 59, phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+
+    def test_a_thumbs_up_turns_the_red_light_off(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 3)
+            dashboard.play(3.1, 45, yaw=50)
+            dashboard.eyes.report_level.assert_called_with(3)
+
+            dashboard.play(45.1, 47, yaw=50, thumb_found=True)
+            dashboard.eyes.report_level.assert_called_with(0)
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 0)
+
     def test_displays_remain_black_before_the_first_camera_frame(self):
         eyes = Mock()
         DashboardLink("http://dashboard", eyes)
@@ -325,10 +356,12 @@ class Dashboard:
         for active in reversed(self._patches):
             active.stop()
 
-    def play(self, start, end, present=True, yaw=0, position=None, phone_visible=False):
+    def play(self, start, end, present=True, yaw=0, position=None, phone_visible=False,
+             thumb_found=None):
         """Zehn Bilder je Sekunde von start bis end."""
         for step in range(round(start * 10), round(end * 10) + 1):
-            self.link.frame(step / 10, present, yaw, None, None, position, phone_visible)
+            self.link.frame(step / 10, present, yaw, None, None, position, phone_visible,
+                            thumb_found=thumb_found)
 
     def _exchange(self, request, **_):
         if isinstance(request, str):
