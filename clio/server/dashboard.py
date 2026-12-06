@@ -73,6 +73,13 @@ class _Distraction:
     handled: bool = False
 
 
+def _known_settings(stored):
+    """Gespeicherte Einstellungen ohne die, die diese Version nicht kennt."""
+    if not isinstance(stored, dict):
+        return stored  # merged_settings weist das ab
+    return {key: value for key, value in stored.items() if key in DEFAULT_SETTINGS}
+
+
 def _is_int(value) -> bool:
     return type(value) is int  # bool zählt nicht
 
@@ -136,6 +143,8 @@ class Dashboard:
         self._demo = demo
         self._companion_tracking = companion_tracking
         self._settings = dict(DEFAULT_SETTINGS)
+        # Von einer anderen Version gespeichert: ohne Wirkung, bleibt in der Datei.
+        self._foreign_settings: dict = {}
         self._days: dict = {}
         self._measured_blocks: dict = {}
         self._last_block_id = 0
@@ -518,7 +527,10 @@ class Dashboard:
         if not self._file.exists():
             return
         saved = json.loads(self._file.read_text(encoding="utf-8"))
-        self._settings = merged_settings(self._settings, saved["settings"])
+        stored = saved["settings"]
+        self._settings = merged_settings(self._settings, _known_settings(stored))
+        self._foreign_settings = {key: value for key, value in stored.items()
+                                  if key not in DEFAULT_SETTINGS}
         self._days = saved["days"]
         self._measured_blocks = saved.get("measuredBlocks", {})
         self._last_block_id = saved.get("lastBlockId", 0)
@@ -530,7 +542,7 @@ class Dashboard:
         self._timer = Timer(timer["phase"], timer["started"], timer["accounted"],
                             timer["duration"], timer["round"], timer["counted"],
                             timer.get("blockId", 0),
-                            merged_settings(self._settings, timer["cycle"]))
+                            merged_settings(self._settings, _known_settings(timer["cycle"])))
         loaded = self._timer
         if (loaded.duration <= 0
                 or not loaded.started <= loaded.accounted <= loaded.started + loaded.duration
@@ -539,7 +551,7 @@ class Dashboard:
 
     def _persist(self, now: int) -> None:
         saved = {
-            "settings": self._settings, "days": self._days,
+            "settings": {**self._foreign_settings, **self._settings}, "days": self._days,
             "measuredBlocks": self._measured_blocks, "lastBlockId": self._last_block_id,
             "timer": asdict(self._timer),
         }
