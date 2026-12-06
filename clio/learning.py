@@ -141,7 +141,7 @@ class Learning:
         self._keep_head_turned(verdicts, observation.head_yaws_before_loss_degrees)
         detected = [reason for reason, verdict in verdicts.items() if verdict]
         # Die Hände einer Geste können das Gesicht verdecken.
-        if observation.heart_shown and self._interrupted_since is None:
+        if observation.gesture_shown and self._interrupted_since is None:
             detected = []
         self._open = {r for r in self._open if verdicts[r] is not False} | set(detected)
         if detected:

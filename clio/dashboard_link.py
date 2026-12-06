@@ -21,6 +21,13 @@ COMPLETE_SECONDS = 1.4
 PHONE_EYE_SECONDS = 2.0
 DESK_AWAY_SECONDS = 2.0
 DESK_ANGRY_SECONDS = 10.0
+VOICE_EYES = {
+    "listening": EyePhase.LISTENING,
+    "followUp": EyePhase.LISTENING,
+    "thinking": EyePhase.THINKING,
+    "speaking": EyePhase.SPEAKING,
+}
+SPEAKING_EYES = {"gentle": EyePhase.SPEAKING_GENTLE, "bright": EyePhase.SPEAKING_BRIGHT}
 
 
 @dataclass
@@ -56,7 +63,8 @@ class DashboardLink:
     """Der Dashboard-Timer gibt die Blöcke vor. Companion berechnet ihre Lernzeit.
 
     Die Herz-Geste gilt in den Blöcken und in den Pausen des Timers, aber nicht,
-    solange die Companion-Augen böse sind.
+    solange die Companion-Augen böse sind. Ein Daumen hoch beschwichtigt den
+    Companion im Block: Augen und gemeldete Stufe sind dann wie ohne Anlass.
 
     Ohne Fokusblock zeigen die Companion-Augen den Start, das Blockende oder den Ruhezustand.
 
@@ -91,6 +99,7 @@ class DashboardLink:
         self._ready_at: float | None = None
         self._complete_until = 0.0
         self._face_art = "cat"
+        self._voice_eyes = None
         self._eyes.set_face_art(self._face_art)
         self._eyes.show_phase(None)
 
@@ -104,6 +113,7 @@ class DashboardLink:
         position: tuple[float, float] | None = None,
         phone_visible: bool | None = None,
         heart_found: bool | None = None,
+        thumb_found: bool | None = None,
     ) -> UnitStatus | None:
         if self._ready_at is None:
             self._ready_at = now
@@ -128,7 +138,7 @@ class DashboardLink:
                 block.phone_since = None
                 block.phone_angry = False
             status = block.companion.frame(now, present, yaw, closure, lowered, phone_visible,
-                                           heart_found, heart_blocked=self._eyes_are_angry(now))
+                                           heart_found, self._angry_beside_learning(now), thumb_found)
             block.status = status
             if self._eyes_are_angry(now):
                 block.satisfied_until = 0.0
@@ -179,17 +189,30 @@ class DashboardLink:
         companion.command(Command.START, now)
         return companion
 
+    @property
+    def is_angry(self) -> bool:
+        """Ob die Companion-Augen nach dem letzten Bild böse sind."""
+        return self._block is not None and self._eyes_are_angry(self._block.observed_at)
+
     def _escalation_level(self) -> int:
-        status = self._block.status if self._block else None
-        return status.escalation_level if status else 0
+        block = self._block
+        if not block or not block.status or block.companion.appeased:
+            return 0
+        return block.status.escalation_level
 
     def _eyes_are_angry(self, now: float) -> bool:
-        if self._block is None:
+        if self._block is None or self._block.companion.appeased:
             return False
+        if self._block.desk_phase(now) is None and self._escalation_level() > 0:
+            return True
+        return self._angry_beside_learning(now)
+
+    def _angry_beside_learning(self, now: float) -> bool:
+        """Ob Handy oder leerer Platz die Augen böse machen, auch ohne Eskalationsstufe."""
         desk_phase = self._block.desk_phase(now)
         if desk_phase is not None:
             return desk_phase is EyePhase.DESK_ANGRY
-        return self._block.phone_angry or self._escalation_level() > 0
+        return self._block.phone_angry
 
     def _eye_phase(self, now: float) -> EyePhase:
         if self._heart.joyful(now):
@@ -216,7 +239,7 @@ class DashboardLink:
     def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
         # Ist der Companion deaktiviert, bleiben auch die Ausgaben aus.
         self._eyes.report_level(self._escalation_level() if self._active else 0)
-        phase = self._eye_phase(now)
+        phase = self._voice_eyes or self._eye_phase(now)
         if not self._active:
             self._eyes.show_phase(None)
         elif phase in (EyePhase.ATTENTIVE, EyePhase.AWAY):
@@ -232,6 +255,7 @@ class DashboardLink:
             "x": x,
             "y": y,
             "present": present,
+            "deskAwaySeconds": int(now - block.absent_since) if block and block.absent_since is not None else None,
             "reason": status.distraction.value if status and status.distraction else None,
             "interruptionSeconds": int(status.interruption_time) if status else 0,
             "escalationLevel": self._escalation_level(),
@@ -253,6 +277,7 @@ class DashboardLink:
             if self._available is not False:
                 print(f"Dashboard nicht erreichbar: {error}", file=sys.stderr, flush=True)
             self._available = False
+            self._voice_eyes = None
             return
 
         if not self._available:
@@ -279,8 +304,13 @@ class DashboardLink:
                 settings = state["settings"]
                 face_art = settings["faceArt"]
         except (OSError, ValueError, KeyError, TypeError):
+            self._voice_eyes = None
             return
         self._follow_face = settings.get("followFace") is True
+        voice = state.get("voice", {})
+        self._voice_eyes = None if settings.get("silentMode") else VOICE_EYES.get(voice.get("question"))
+        if self._voice_eyes is EyePhase.SPEAKING:
+            self._voice_eyes = SPEAKING_EYES.get(voice.get("expression"), EyePhase.SPEAKING)
         self._timer_phase = state.get("timer", {}).get("phase", "idle")
         if face_art in FACE_ART and face_art != self._face_art:
             self._eyes.set_face_art(face_art)

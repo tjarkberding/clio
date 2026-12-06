@@ -10,6 +10,7 @@ services:
       CLIO_ALSA_DEVICE: "${CLIO_ALSA_DEVICE:-default}"
       CLIO_SPEAKER_SWITCH_SECONDS: "${CLIO_SPEAKER_SWITCH_SECONDS:-0}"
       CLIO_ELEVENLABS_VOICE_ID: "${CLIO_ELEVENLABS_VOICE_ID:-}"
+      CLIO_ELEVENLABS_AGENT_ID: "${CLIO_ELEVENLABS_AGENT_ID:-}"
       CLIO_ELEVENLABS_KEY_FILE: /run/secrets/elevenlabs_api_key
     volumes:
       - ./models:/app/models:ro

@@ -10,7 +10,7 @@ So startest du den Companion samt Dashboard auf dem Pi. Alle Befehle laufen in P
 - Tailscale läuft auf dem Laptop. Ohne Tailscale: [LAN-Kabel](pi-zugang.md#ohne-tailscale-lan-kabel), dann `clio@clio.local` statt der Adresse.
 - Im Team absprechen: Die Kamera kann nur ein Programm gleichzeitig verwenden.
 - Bluetooth-Lautsprecher einschalten, am Strom lassen und [verbinden](pi-einrichtung.md#ansage-über-bluetooth).
-- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio): einmal Vosk und das Modell einrichten (auf unserem Pi erledigt). Clio hört dann dauerhaft zu, auch ohne laufenden Timer; Antworten gibt es noch nicht. Dem Team sagen, dass ein Mikrofon läuft.
+- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio) einmal Vosk, das Modell und den ElevenLabs-Agenten einrichten. Clio hört dann auch ohne laufenden Timer auf das Weckwort. Dem Team sagen, dass ein Mikrofon läuft.
 
 ## 1. Starten
 
@@ -30,7 +30,7 @@ Erwartet: `Clio läuft aus /home/clio/clio, Dashboard auf Port 8080.` Mit [einge
 ssh -i $env:USERPROFILE\.ssh\clio_pi -o IdentitiesOnly=yes -N -L 8080:127.0.0.1:8080 clio@100.118.14.120
 ```
 
-Das Fenster gibt nichts aus und muss offen bleiben. Dann http://127.0.0.1:8080 öffnen. Oben steht `Dashboard online`, im Tab *Companion* `Pi connected`.
+Das Fenster gibt nichts aus und muss offen bleiben. Dann http://127.0.0.1:8080 öffnen. Oben rechts steht `Clio connected`, sobald der Pi sich meldet, sonst `Clio disconnected`.
 
 ## 3. Lerneinheit
 
@@ -43,9 +43,11 @@ Im Dashboard **Start focus** drücken und dabei 3 Sekunden in die Arbeitsrichtun
 | rotes Licht | 40 s | 20 s |
 | Vorwarnung vor Pausenende | 60 s | 10 s |
 
-Länge von Lernblock und Pause stellst du im Dashboard unter *Pomodoro* ein, auch bei `--demo`.
+Meckert Clio, stellt ein etwa 1 s gehaltener **Daumen hoch** das ab, bis die Unterbrechung endet oder du weg bist. Die Lernzeit ändert sich dadurch nicht. Dafür braucht der Pi das [Hand-Modell](pi-einrichtung.md#gesten).
 
-Wer „Hey Clio“ sagt, sieht in den [Konsolenausgaben](#wenn-es-nicht-geht) `Clio heard “Hey Clio”.`; sonst passiert noch nichts.
+Länge von Lernblock und Pause stellst du im Dashboard unter *Focus* ein, auch bei `--demo`.
+
+Sage „Hey Clio“ und stell deine Frage. Nach dem Miauen und der Antwort hört Clio acht Sekunden lang auf eine Nachfrage. Nach einer Pause von acht Sekunden braucht es wieder „Hey Clio“. Die Augen zeigen Zuhören, Nachdenken und Sprechen. Ohne API-Key erscheint nur `Clio heard “Hey Clio”.` im [Log](#wenn-es-nicht-geht).
 
 ## 4. Beenden
 

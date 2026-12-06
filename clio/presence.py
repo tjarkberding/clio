@@ -17,6 +17,11 @@ def wrists_visible(poses) -> bool:
     return any(all(pose[index].visibility >= MIN_VISIBILITY for index in WRISTS) for pose in poses)
 
 
+def a_wrist_visible(poses) -> bool:
+    """Ob bei einer Pose ein Handgelenk sichtbar ist; das reicht für den Daumen hoch."""
+    return any(pose[index].visibility >= MIN_VISIBILITY for pose in poses for index in WRISTS)
+
+
 def is_present(poses) -> bool:
     """poses ist die Liste der erkannten Posen (pose_landmarks), je Pose 33 Punkte.
 

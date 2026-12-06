@@ -96,6 +96,37 @@ class DashboardLinkTest(unittest.TestCase):
                 link.frame(step / 10, True, 0, None, None, phone_visible=False, heart_found=True)
             eyes.show_phase.assert_called_with(EyePhase.HEART)
 
+    def test_a_thumbs_up_silences_the_angry_eyes_and_all_levels_of_this_interruption(self):
+        with Dashboard() as dashboard:
+            link, eyes = dashboard.link, dashboard.eyes
+            dashboard.play(0, 3, phone_visible=True)  # böse nach 2 s, weit unter der Toleranzschwelle
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+            self.assertTrue(link.is_angry)
+
+            dashboard.play(3.1, 4.5, phone_visible=True, thumb_found=True)
+            eyes.show_phase.assert_called_with(EyePhase.SATISFIED)
+            self.assertFalse(link.is_angry)
+
+            dashboard.play(4.6, 50, phone_visible=True, thumb_found=False)
+            eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 0)
+            self.assertEqual(dashboard.reports[-1]["reason"], "phone")
+            self.assertEqual({call.args for call in eyes.report_level.call_args_list}, {(0,)})
+
+            dashboard.play(50.1, 56)
+            dashboard.play(56.1, 59, phone_visible=True)
+            eyes.show_phase.assert_called_with(EyePhase.ANGRY)
+
+    def test_a_thumbs_up_turns_the_red_light_off(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 3)
+            dashboard.play(3.1, 45, yaw=50)
+            dashboard.eyes.report_level.assert_called_with(3)
+
+            dashboard.play(45.1, 47, yaw=50, thumb_found=True)
+            dashboard.eyes.report_level.assert_called_with(0)
+            self.assertEqual(dashboard.reports[-1]["escalationLevel"], 0)
+
     def test_displays_remain_black_before_the_first_camera_frame(self):
         eyes = Mock()
         DashboardLink("http://dashboard", eyes)
@@ -111,6 +142,27 @@ class DashboardLinkTest(unittest.TestCase):
             link.frame(1, True, None, None, None)
 
         self.assertEqual([call.args for call in eyes.set_face_art.call_args_list], [("cat",), ("pixel",)])
+
+    def test_voice_status_drives_the_physical_eyes_and_then_restores_focus_art(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 0.5)
+            for now, status, expected in (
+                (1, "listening", EyePhase.LISTENING), (2, "thinking", EyePhase.THINKING),
+                (3, "speaking", EyePhase.SPEAKING), (4, "followUp", EyePhase.LISTENING),
+            ):
+                dashboard.voice = status
+                dashboard.link.frame(now, True, 0, None, None)
+                dashboard.eyes.show_phase.assert_called_with(expected)
+            dashboard.voice = "speaking"
+            for now, expression, expected in (
+                (4.5, "gentle", EyePhase.SPEAKING_GENTLE), (5, "bright", EyePhase.SPEAKING_BRIGHT),
+            ):
+                dashboard.voice_expression = expression
+                dashboard.link.frame(now, True, 0, None, None)
+                dashboard.eyes.show_phase.assert_called_with(expected)
+            dashboard.voice = "ready"
+            dashboard.link.frame(6, True, 0, None, None)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
 
     def test_publishes_main_learning_time_after_a_retroactive_deduction(self):
         reports = []
@@ -142,6 +194,7 @@ class DashboardLinkTest(unittest.TestCase):
         self.assertIsNone(reports[0]["learning"])
         self.assertEqual(provisional["learning"]["seconds"], 11)
         self.assertIsNone(provisional["reason"])
+        self.assertEqual(provisional["deskAwaySeconds"], 9)
         self.assertEqual(reports[-1]["learning"], {"id": 1, "observedAt": 1012000, "seconds": 2})
         self.assertEqual(reports[-1]["reason"], "absent")
         self.assertEqual(reports[-1]["escalationLevel"], 1)
@@ -180,6 +233,7 @@ class DashboardLinkTest(unittest.TestCase):
             eyes.show_phase.assert_called_with(EyePhase.DESK_AWAY)
             link.frame(3.5, False, 0, None, None, position=(0.2, 0.1))
             eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+            self.assertIsNone(dashboard.reports[-1]["deskAwaySeconds"])
             link.frame(4, False, None, None, None)
             link.frame(5.5, False, None, None, None)
             eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
@@ -312,6 +366,8 @@ class Dashboard:
         self.follow_face = followFace
         self.block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
         self.timer = "focus"
+        self.voice = "ready"
+        self.voice_expression = None
         self.active = True
         self.reports = []
         self.eyes = Mock()
@@ -333,15 +389,18 @@ class Dashboard:
         for active in reversed(self._patches):
             active.stop()
 
-    def play(self, start, end, present=True, yaw=0, position=None, phone_visible=False):
+    def play(self, start, end, present=True, yaw=0, position=None, phone_visible=False,
+             thumb_found=None):
         """Zehn Bilder je Sekunde von start bis end."""
         for step in range(round(start * 10), round(end * 10) + 1):
-            self.link.frame(step / 10, present, yaw, None, None, position, phone_visible)
+            self.link.frame(step / 10, present, yaw, None, None, position, phone_visible,
+                            thumb_found=thumb_found)
 
     def _exchange(self, request, **_):
         if isinstance(request, str):
             payload = {"settings": {"faceArt": "cat", "followFace": self.follow_face},
-                       "timer": {"phase": self.timer}}
+                       "timer": {"phase": self.timer},
+                       "voice": {"question": self.voice, "expression": self.voice_expression}}
         else:
             self.reports.append(json.loads(request.data))
             payload = {"tracking": True, "active": self.active, "block": self.block}

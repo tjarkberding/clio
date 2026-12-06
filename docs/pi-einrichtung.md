@@ -109,9 +109,9 @@ Mit ADR 0006 (zwei der letzten fünf Bilder), Arbeitsrichtung -20 Grad, eine Per
 
 Abwesenheit (#8), am 05.12.2026 am Pi geprüft, Ergebnis ohne mitgeschriebene Konsolenausgabe: Weggehen zählte nach 10 s als Abwesenheit und wurde ab Beginn abgezogen, die Rückkehr machte die Companion-Augen wieder ruhig, tiefes Beugen löste keine Abwesenheit aus.
 
-## Herz-Geste
+## Gesten
 
-Einmalig das Hand-Modell laden (etwa 7,8 MB). Ohne das Modell läuft Clio wie bisher, nur ohne die Geste.
+Einmalig das Hand-Modell laden (etwa 7,8 MB). Ohne das Modell läuft Clio wie bisher, nur ohne Gesten.
 
 ```bash
 curl -L --fail -o models/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task
@@ -123,9 +123,9 @@ Am Platz prüfen:
 .venv/bin/python -m clio.hands
 ```
 
-Etwa jede Sekunde erscheinen Bilder mit Herz, Bildrate, Rechenzeit, Zahl der Hände und bei zwei Händen die Maße. Die Schwellen stehen in `clio/heart_gesture.py`.
+Etwa jede Sekunde erscheinen Bilder mit Herz und mit Daumen hoch, Bildrate, Rechenzeit, Zahl der Hände und bei zwei Händen die Maße des Herzens. Die Schwellen stehen in `clio/heart_gesture.py` und `clio/thumbs_up.py`.
 
-Im Betrieb (`python -m clio`) werden die Companion-Augen zu Herzen, wenn das Herz etwa 1 s gehalten wird. Gesucht wird nur, wenn die Pose beide Handgelenke sieht, und dann auf jedem 3. Bild (`--hand-every` ändert das).
+Im Betrieb (`python -m clio`) werden die Companion-Augen zu Herzen, wenn das Herz etwa 1 s gehalten wird. Ein etwa 1 s gehaltener Daumen hoch stellt das Meckern ab (böse Augen, Ansage, rotes Licht). Gesucht wird auf jedem 3. Bild (`--hand-every` ändert das), und nur, wenn die Pose beide Handgelenke sieht; solange Clio meckert, reicht eines.
 
 Noch nicht am Pi geprüft:
 
@@ -133,6 +133,9 @@ Noch nicht am Pi geprüft:
 - Bildrate zusammen mit Pose, Gesicht und Handysuche
 - ob die Pose die Handgelenke beim Herz zuverlässig sieht
 - Fehlauslösungen über längeres Arbeiten
+- Daumen hoch: Fehlauslösungen, solange Clio meckert
+
+Der Daumen hoch selbst hat am Pi funktioniert (06.12.2026).
 
 ## Kopfdrehung
 
@@ -258,18 +261,39 @@ rm vosk-model-small-en-us-0.15.zip
 
 Modell und Pakete liegen auf unserem Pi schon (05.12.2026). Damit hört `scripts/clio.sh start` zu und meldet `Clio hört auf „Hey Clio“.`; `CLIO_WAKE_WORD=0` davor schaltet es ab. Ohne API-Key passiert nach dem Weckwort nichts, außer dass `scripts/clio.sh logs` `Clio heard “Hey Clio”.` zeigt.
 
-Für Antworten fehlt noch die Anbindung von ElevenLabs. Den API-Key (Zugriff auf die Realtime API) selbst eintragen, er gehört nicht ins Repo:
+Für Antworten die ID eines ElevenAgents-Agenten und einen API-Key mit ElevenAgents-Zugriff hinterlegen. Der Agent braucht signierte URLs, kein erstes gesprochenes Wort, PCM mit 24 kHz für Ein- und Ausgabe sowie die Ereignisse `audio`, `user_transcript`, `agent_response` und `agent_response_complete`. Der Key gehört nicht ins Repo.
+
+Damit der Agent die gespeicherte Persona übernimmt, im Systemprompt `{{clio_persona}}` als Stilvorgabe für Wortwahl und Sprechweise verwenden. Für die Variable `clio_persona` den Standardwert `Default desk cat` hinterlegen. Clio sendet die aktuelle Persona zu Beginn jeder Sprachanfrage.
 
 ```bash
 mkdir -p ~/.config/clio
+printf '%s\n' 'agent_DEINE_ID' > ~/.config/clio/elevenlabs-agent-id
 (umask 077; read -rsp 'ElevenLabs API key: ' key; printf '%s\n' "$key" > ~/.config/clio/elevenlabs-key)
 ```
 
 Danach Clio neu starten. Alle im Team nutzen denselben Benutzer, also auch denselben Key.
 
-Solange das Mikrofon offen ist, läuft die Bose im Telefonmodus (mSBC, mono). Vor einer Ansage oder Antwort schließt Clio es und wartet 2,5 s: Am 05.12.2026 war die Box 2 s nach dem Schließen wieder im normalen Wiedergabemodus, und nach dem Öffnen kam nach 0,85 s Signal.
+Solange das Mikrofon offen ist, läuft die Bose im Telefonmodus (mSBC, mono). Ohne Echofilter schließt Clio das Mikrofon vor der Antwort und wartet 2,5 s. Am 05.12.2026 war die Box 2 s nach dem Schließen wieder im normalen Wiedergabemodus, und nach dem Öffnen kam nach 0,85 s Signal.
 
 Hörtest am selben Tag mit `experiments/wake_word_test.py`: 8 von 10 „Hey Clio“ erkannt, keine Fehlauslösung in 60 s Reden. Ein früherer Lauf mit deutlich leiserem Ton erkannte 0 von 10, die Ursache ist offen. Im laufenden Clio wurde „Hey Clio“ am 05.12.2026 am Pi erkannt, ohne mitgeschriebene Messwerte.
+
+### Sprachantworten unterbrechen
+
+Mit dem PipeWire-Echofilter bleibt das Mikrofon während der Antwort im Freisprechprofil offen. „Stop talking“, „Be quiet“ oder „Hör auf zu reden“ beenden die Antwort lokal. Für deutsche Befehle das [kleine deutsche Vosk-Modell](https://alphacephei.com/vosk/models) unter `models/vosk-model-small-de-0.15` entpacken.
+
+Die echten PipeWire-Knotennamen mit `pw-dump` prüfen, während das Bluetooth-Mikrofon offen ist. In einer eigenen Benutzer-Unit den folgenden Prozess laufen lassen und die beiden Platzhalter durch die Knotennamen ersetzen.
+
+```bash
+pw-cli -m load-module libpipewire-module-echo-cancel '{
+  audio.rate = 48000 audio.channels = 1 audio.position = [ MONO ]
+  capture.props = { target.object = "MIC_NODE" node.passive = true }
+  source.props = { node.name = clio_echo_source priority.session = 0 }
+  sink.props = { node.name = clio_echo_sink priority.session = 0 }
+  playback.props = { target.object = "SPEAKER_NODE" node.passive = true }
+}'
+```
+
+`scripts/clio.sh start` erkennt beide virtuellen Geräte. Mit `CLIO_VOICE_DUPLEX=0` bleibt die bisherige Bluetooth-Umschaltung aktiv.
 
 ## Wenn es nicht geht
 
