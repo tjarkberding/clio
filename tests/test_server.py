@@ -168,10 +168,10 @@ class BreakCoachingTest(unittest.TestCase):
         self.assertEqual(self.voice(BREAK + 241)["sequence"], 2)
 
     def test_a_short_break_has_no_warning_and_demo_times_warn_later(self):
-        for short_times, minutes, warned_at in (
+        for demo_times, minutes, warned_at in (
                 (False, 1, None), (False, 2, 60), (True, 1, 50)):
-            dashboard = Dashboard(f"{self.data}/{short_times}{minutes}",
-                                  short_times=short_times)
+            dashboard = Dashboard(f"{self.data}/{demo_times}{minutes}",
+                                  demo_times=demo_times)
             dashboard.set_settings({"breakMinutes": minutes}, NOON)
             dashboard.timer_command({"action": "start"}, NOON)
             heard = {}
@@ -179,7 +179,7 @@ class BreakCoachingTest(unittest.TestCase):
                 cue = dashboard.state(BREAK + second)["voice"]["cue"]
                 heard.setdefault(cue, second)
 
-            self.assertEqual(heard.get("break-ending"), warned_at, (short_times, minutes))
+            self.assertEqual(heard.get("break-ending"), warned_at, (demo_times, minutes))
 
     def sit(self, presence, **settings):
         """Eine Pause mit einer Meldung je Sekunde; liefert, wann welcher Clip kam."""

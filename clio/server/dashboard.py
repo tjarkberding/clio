@@ -132,12 +132,12 @@ class Dashboard:
 
     def __init__(self, data_directory, demo: bool = False, audio_directory=Path(),
                  playback_device: str | None = None, companion_tracking: bool = False,
-                 speaker_switch_seconds: float = 0.0, short_times: bool = False):
+                 speaker_switch_seconds: float = 0.0, demo_times: bool = False):
         directory = Path(data_directory)
         directory.mkdir(parents=True, exist_ok=True)
         self._file = directory / "dashboard.json"
         self._demo = demo
-        self._short_times = short_times
+        self._demo_times = demo_times
         self._coaching: BreakCoaching | None = None
         self._last_suggestion: str | None = None
         self._companion_tracking = companion_tracking
@@ -173,7 +173,7 @@ class Dashboard:
             updated = merged_settings(self._settings, patch)
             self._advance(now)
             self._settings = updated
-            if not updated["active"] or updated["silentMode"]:
+            if self._muted():
                 self._playback.cancel_question()
             self._update_voice(now, False)
             self._coach(now)
@@ -308,16 +308,14 @@ class Dashboard:
     def may_listen(self) -> bool:
         """Ob das Mikrofon offen sein darf: Clio ist an, nicht stumm und selbst still."""
         with self._lock:
-            return (self._settings["active"] and not self._settings["silentMode"]
-                    and not self._playback.playing())
+            return not self._muted() and not self._playback.playing()
 
     def set_microphone_open(self, is_open: bool) -> None:
         self._playback.set_microphone_open(is_open)
 
     def begin_voice_question(self) -> bool:
         with self._lock:
-            if (not self._settings["active"] or self._settings["silentMode"]
-                    or not self._playback.begin_question()):
+            if self._muted() or not self._playback.begin_question():
                 return False
             self._question_status = "listening"
             return True
@@ -344,6 +342,10 @@ class Dashboard:
     def close(self) -> None:
         self._playback.close()
 
+    def _muted(self) -> bool:
+        """Companion deaktiviert oder Stummmodus."""
+        return not self._settings["active"] or self._settings["silentMode"]
+
     def _distract_since(self, started: int) -> None:
         if self._distraction is None:
             self._distraction = _Distraction(started)
@@ -364,7 +366,7 @@ class Dashboard:
                 or now >= observation.time + OBSERVATION_LIFETIME):
             self._reset_voice()
             return
-        if not self._settings["active"] or self._settings["silentMode"]:
+        if self._muted():
             distraction.handled = True
             self._cue = None
             self._playback.stop_reminder()
@@ -386,9 +388,7 @@ class Dashboard:
         """Pausen-Coaching: spielt den nächsten fälligen Hinweis oder lässt ihn verfallen."""
         if self._timer.phase not in BREAK_PHASES or not self._coaching:
             return
-        settings = self._settings
-        muted = (not settings["active"] or settings["silentMode"]
-                 or not settings["breakCoaching"])
+        muted = self._muted() or not self._settings["breakCoaching"]
         if muted and self._cue in break_coaching.CUES:
             self._cue = None
             self._playback.stop_reminder()
@@ -451,7 +451,7 @@ class Dashboard:
     def _new_coaching(self) -> BreakCoaching:
         timer = self._timer
         return BreakCoaching(timer.started, timer.duration, timer.phase == "longBreak",
-                             self._short_times)
+                             self._demo_times)
 
     def _start_measured_block(self) -> None:
         timer = self._timer

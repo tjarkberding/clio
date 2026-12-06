@@ -13,8 +13,8 @@ STAND_UP = "break-stand-up"
 CUES = (*SUGGESTIONS, LONG_BREAK, ENDING, STAND_UP)
 
 WARNING_SECONDS = 60
-SHORT_WARNING_SECONDS = 10  # Demo-Modus
-SECONDS_BEFORE_WARNING = 30  # kürzere Pausen bekommen keine Vorwarnung
+DEMO_WARNING_SECONDS = 10
+MIN_SECONDS_BEFORE_WARNING = 30  # kürzere Pausen bekommen keine Vorwarnung
 AWAY_SECONDS = 3  # länger weg heißt aufgestanden
 REPORT_GAP_SECONDS = 5  # länger ohne Meldung heißt unbekannt
 LATE_SECONDS = 5  # später ist ein zeitgebundener Hinweis überholt
@@ -23,14 +23,14 @@ LATE_SECONDS = 5  # später ist ein zeitgebundener Hinweis überholt
 class BreakCoaching:
     """Jeder Hinweis wird höchstens einmal fällig."""
 
-    def __init__(self, started: int, duration: int, long_break: bool, short_times: bool = False):
+    def __init__(self, started: int, duration: int, long_break: bool, demo_times: bool = False):
         self._started = started
         self._end = started + duration
         self._half = started + duration / 2
         self._long = long_break
-        warning = SHORT_WARNING_SECONDS if short_times else WARNING_SECONDS
+        warning = DEMO_WARNING_SECONDS if demo_times else WARNING_SECONDS
         self._warning = (self._end - warning
-                         if duration >= warning + SECONDS_BEFORE_WARNING else None)
+                         if duration >= warning + MIN_SECONDS_BEFORE_WARNING else None)
         self._suggested = False
         self._nudged = False
         self._seated = True  # seit Pausenbeginn nicht aufgestanden
