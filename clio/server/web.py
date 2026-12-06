@@ -67,6 +67,9 @@ class RequestHandler(SimpleHTTPRequestHandler):
             "/api/timer": self._dashboard.timer_command,
             "/api/observation": self._dashboard.observe,
             "/api/companion": self._dashboard.report_companion,
+            "/api/preview": self._dashboard.preview_phrase,
+            "/api/preview/play": self._dashboard.play_preview,
+            "/api/preview/stop": self._dashboard.stop_preview,
         })
 
     def list_directory(self, path):
@@ -98,7 +101,11 @@ class RequestHandler(SimpleHTTPRequestHandler):
 
     def _handle(self, action) -> None:
         try:
-            self._json(action())
+            result = action()
+            if isinstance(result, bytes):
+                self._respond(result, "audio/wav", 200)
+            else:
+                self._json(result)
         except (json.JSONDecodeError, UnicodeDecodeError):
             self._json({"error": "Expected a valid JSON request body."}, 400)
         except ValueError as error:
@@ -110,10 +117,12 @@ class RequestHandler(SimpleHTTPRequestHandler):
             self._json({"error": "Clio could not complete this request."}, 500)
 
     def _json(self, data: dict, status: int = 200) -> None:
-        body = json.dumps(data).encode()
+        self._respond(json.dumps(data).encode(), "application/json; charset=utf-8", status)
+
+    def _respond(self, body: bytes, content_type: str, status: int) -> None:
         try:
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()

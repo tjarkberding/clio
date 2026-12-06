@@ -1,0 +1,11 @@
+services:
+  clio:
+    environment:
+      CLIO_TRACKING: "${CLIO_TRACKING:-timer}"
+      CLIO_ELEVENLABS_KEY_FILE: /run/secrets/elevenlabs_api_key
+    secrets:
+      - elevenlabs_api_key
+
+secrets:
+  elevenlabs_api_key:
+    file: "${CLIO_ELEVENLABS_KEY_FILE:-./.env.elevenlabs-key}"

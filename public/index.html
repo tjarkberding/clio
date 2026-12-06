@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/styles.css?v=31">
   <script src="/vendor/three-bundle.js?v=1" defer></script>
   <script src="/model.js?v=7" defer></script>
-  <script src="/app.js?v=22" defer></script>
+  <script src="/app.js?v=23" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -81,7 +81,7 @@
             <p class="subtle wake-status" id="voice-question" role="status"></p>
           </form>
           <form class="persona" id="persona-form" novalidate>
-            <label for="persona-text"><strong>Persona</strong><small>How Clio should sound and react when it talks to you. Clio generates its standard phrases in this persona.</small></label>
+            <label for="persona-text"><strong>Persona</strong><small>Describe how Clio should sound. Play a preview to try the draft, then save it for live replies and reminders.</small></label>
             <textarea id="persona-text" name="persona" rows="4" maxlength="500" spellcheck="true" placeholder="A cheeky cat who teases me when I slack off, but cheers loudly when I finish a block." disabled></textarea>
             <div class="persona-row"><span class="subtle persona-count" id="persona-count" aria-live="off">0 / 500</span><button type="submit" class="button" disabled>Save</button></div>
             <p class="subtle phrases-note" id="phrase-status" role="status"></p>

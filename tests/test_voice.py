@@ -319,6 +319,21 @@ class VoicePlaybackTest(unittest.TestCase):
         self.assertEqual(self.popen.call_args.args[0][:5], ["aplay", "-q", "--buffer-time=80000", "-D", "pipewire"])
         self.assertEqual(self.popen.call_args.kwargs["env"]["PIPEWIRE_NODE"], "clio_echo_sink")
 
+    def test_speaker_preview_reads_the_selected_wav_and_stops_independently_of_reminders(self):
+        def start(command, stdin):
+            self.assertEqual(command[-1], "-")
+            self.assertEqual(stdin.read(), b"preview wav")
+            return self.popen.return_value
+
+        self.popen.side_effect = start
+        preview_id = self.playback.play_preview(b"preview wav")
+        self.assertEqual(self.playback.preview_id(), preview_id)
+        self.playback.stop_reminder()
+        self.popen.return_value.terminate.assert_not_called()
+        self.playback.stop_preview(preview_id)
+        self.popen.return_value.terminate.assert_called_once()
+        self.assertIsNone(self.playback.preview_id())
+
     def test_the_answer_follows_the_meow_as_a_wave_file(self):
         played = []
 

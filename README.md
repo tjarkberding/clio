@@ -36,7 +36,9 @@ docker compose -f compose.yaml -f compose.speaker.yaml up --build -d
 
 Run `aplay -l` on the Pi to list playback hardware and `aplay -L` to see ALSA device names. To select a specific output, set `CLIO_ALSA_DEVICE` in `.env` to a name from that list. The default is `default`. Use `ls -ln /dev/snd` to check the playback device's numeric group ID and set `CLIO_AUDIO_GID` if it differs from the default of `29`.
 
-Save a persona in the Companion tab to generate **Refocus**, **Back to your desk**, and a kitten **Meow** through ElevenLabs. The Play buttons and the Pi speaker use the last complete set. Clio ships with default clips that work offline. Silent mode stops both browser previews and the Pi speaker.
+Use the Play buttons in the Companion tab to try the persona you are editing. Save it to use it for conversations and automatic reminders. The previews play through the Pi speaker while the Companion is connected. With the local dashboard, they play in the browser. Silent mode stops playback.
+
+For local persona previews, put a key with ElevenLabs Text to Speech and Sound Effects access in the ignored `.env.elevenlabs-key` file and start the dashboard with `docker compose -f compose.yaml -f compose.persona.yaml up --build -d`. The key stays on the server. Clio also ships with default clips that work offline.
 
 The Pi stores settings, focus history, and generated WAVs under `CLIO_DATA_DIR` (`~/.local/share/clio-dashboard/data` with `scripts/clio.sh`). Docker uses the persistent `clio-data` volume. The browser remembers the last confirmed settings, timer, and current-week stats so it can display them while the server reconnects.
 

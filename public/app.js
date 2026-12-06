@@ -83,7 +83,7 @@ let generation = 0;
 let timingEdited = false;
 let phraseEdited = false;
 let personaEdited = false;
-let playingPhrase;
+let previewJob;
 let pointer;
 let chartKey = '';
 let noticeTimer;
@@ -282,10 +282,11 @@ function renderPreview() {
 
 function renderConnection() {
   const connected = online && state?.device.connected;
+  const local = online && state?.device.tracking === false;
   const status = find('#connection');
-  status.dataset.status = !attempted ? 'connecting' : connected ? 'connected' : 'disconnected';
+  status.dataset.status = !attempted ? 'connecting' : connected || local ? 'connected' : 'disconnected';
   find('#connection-label').textContent = status.dataset.status === 'connecting' ? 'Connecting'
-    : connected ? 'Clio connected' : 'Clio disconnected';
+    : local ? 'Local preview' : connected ? 'Clio connected' : 'Clio disconnected';
 }
 
 function renderWake() {
@@ -330,10 +331,15 @@ function chooseArt(option) {
 }
 
 function stopPhrase() {
-  if (!playingPhrase) return;
-  playingPhrase = undefined;
+  if (!previewJob) return;
+  const { speakerId, url } = previewJob;
+  previewJob = undefined;
   phraseAudio.pause();
-  phraseAudio.currentTime = 0;
+  if (url) {
+    phraseAudio.removeAttribute('src');
+    URL.revokeObjectURL(url);
+  }
+  if (speakerId) return request('/api/preview/stop', 'POST', { previewId: speakerId }).catch(() => {});
 }
 
 function renderPersona() {
@@ -344,11 +350,13 @@ function renderPersona() {
   find('#persona-count').textContent = `${personaText.value.length} / 500`;
   const phrases = state?.voice?.phrases;
   const description = find('#phrase-status');
-  const message = {
+  const savedMessage = {
     bundled: 'Playing the original Clio clips. Save a persona to generate your own.',
     generating: 'Generating previews for your saved persona…',
     ready: 'Previews for your saved persona are ready.',
   }[phrases?.status] ?? phrases?.message;
+  const message = previewJob?.pending ? 'Preparing this preview…'
+    : personaEdited ? 'Play to preview this draft. Save to use it in conversations and reminders.' : savedMessage;
   if (description.textContent !== (message ?? '')) description.textContent = message ?? '';
   const canPlay = online && state?.settings.active && !state.settings.silentMode && phrases?.status !== 'generating';
   if (!canPlay) stopPhrase();
@@ -356,7 +364,7 @@ function renderPersona() {
     button.disabled = !canPlay;
     button.title = canPlay ? '' : phrases?.status === 'generating' ? 'Generating the new previews'
       : 'Activate Clio and turn off Silent mode to listen';
-    const playing = playingPhrase === button.dataset.phrase;
+    const playing = previewJob?.clip === button.dataset.phrase;
     button.setAttribute('aria-pressed', String(playing));
     button.querySelector('use').setAttribute('href', playing ? '#icon-stop' : '#icon-play');
   }
@@ -456,12 +464,16 @@ const weekQuery = () => (route === 'stats' ? weekOffset : 0);
 async function refresh(force = false) {
   if (writing || (!force && (document.hidden || polling))) return;
   const revision = generation;
+  const speakerId = previewJob?.speakerId;
   polling = true;
   try {
     const result = await request(`/api/state?week=${weekQuery()}`);
     if (revision !== generation) return;
     if (!online) showNotice();
     state = result;
+    if (speakerId && speakerId === previewJob?.speakerId && result.voice.previewId !== speakerId) {
+      previewJob = undefined;
+    }
     cacheSnapshot(result);
     online = true;
     attempted = true;
@@ -521,7 +533,8 @@ form.addEventListener('submit', (event) => {
 });
 personaText.addEventListener('input', () => {
   personaEdited = true;
-  find('#persona-count').textContent = `${personaText.value.length} / 500`;
+  stopPhrase();
+  renderPersona();
 });
 personaForm.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -532,23 +545,47 @@ personaForm.addEventListener('submit', (event) => {
 });
 for (const button of phraseButtons) {
   button.addEventListener('click', async () => {
-    if (playingPhrase === button.dataset.phrase) {
-      stopPhrase();
-      renderPersona();
-      return;
-    }
-    stopPhrase();
-    playingPhrase = button.dataset.phrase;
-    const revision = state?.voice?.phrases?.revision ?? 'bundled';
-    phraseAudio.src = `/audio/${playingPhrase}.wav?v=${encodeURIComponent(revision)}`;
+    const sameClip = previewJob?.clip === button.dataset.phrase;
+    const stopped = stopPhrase();
+    const job = { clip: button.dataset.phrase, persona: personaText.value, pending: true };
+    if (!sameClip) previewJob = job;
     renderPersona();
+    if (sameClip) return;
     try {
-      await phraseAudio.play();
-    } catch {
-      if (playingPhrase !== button.dataset.phrase) return;
+      await stopped;
+      if (previewJob !== job) return;
+      const response = await fetch('/api/preview', {
+        method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(60000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clip: job.clip, persona: job.persona }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error ?? 'This preview could not play. Try again.');
+      }
+      if (response.headers.get('Content-Type')?.startsWith('audio/wav')) {
+        const blob = await response.blob();
+        if (previewJob !== job) return;
+        job.url = URL.createObjectURL(blob);
+        phraseAudio.src = job.url;
+        await phraseAudio.play();
+      } else {
+        const prepared = await response.json();
+        if (previewJob !== job) return;
+        const { previewId } = await request('/api/preview/play', 'POST', prepared);
+        if (previewJob !== job) {
+          await request('/api/preview/stop', 'POST', { previewId });
+          return;
+        }
+        job.speakerId = previewId;
+      }
+      job.pending = false;
+      renderPersona();
+    } catch (error) {
+      if (previewJob !== job) return;
       stopPhrase();
       renderPersona();
-      showNotice('This phrase could not play. Try again.', true);
+      showNotice(error.message, true);
     }
   });
 }

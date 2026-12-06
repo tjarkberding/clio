@@ -10,7 +10,7 @@ import unittest
 import wave
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -250,8 +250,9 @@ class HttpTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.pcm = bytes((20, 0)) * 240
-        dashboard = Dashboard(directory.name, companion_tracking=True, audio_directory=PUBLIC / "audio",
-                              phrase_generator=lambda _: dict.fromkeys(CLIPS, self.pcm))
+        dashboard = self.dashboard = Dashboard(
+            directory.name, companion_tracking=True, audio_directory=PUBLIC / "audio",
+            phrase_generator=lambda persona: dict.fromkeys(CLIPS, b"\x05\x00" * 240 if persona == "Whisper" else self.pcm))
         self.addCleanup(dashboard.close)
         server = create_server(dashboard, PUBLIC, "127.0.0.1", 0)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
@@ -306,6 +307,35 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(self.request("/api/timer", "POST", body)[0], expected, body[:20])
         self.assertEqual(self.request("/audio/")[0], 404)
         self.assertEqual(self.request("/..%2f..%2fREADME.md")[0], 404)
+
+    def test_browser_play_uses_the_draft_without_saving_it(self):
+        previews = []
+        for draft in ("Whisper", "Announcer"):
+            body = json.dumps({"clip": "refocus", "persona": draft}).encode()
+            status, content_type, clip = self.request("/api/preview", "POST", body)
+            self.assertEqual((status, content_type), (200, "audio/wav"))
+            with wave.open(io.BytesIO(clip), "rb") as wav:
+                previews.append(wav.readframes(wav.getnframes()))
+        self.assertNotEqual(*previews)
+        self.assertEqual(json.loads(self.request("/api/state")[2])["settings"]["persona"], "")
+
+    def test_connected_companion_plays_the_preview_on_the_speaker(self):
+        playback = self.dashboard._playback
+        self.request("/api/companion", "POST", json.dumps(report()).encode())
+        with (patch.object(type(playback), "enabled", new_callable=PropertyMock, return_value=True),
+              patch.object(playback, "play_preview", return_value="a" * 32) as play,
+              patch.object(playback, "stop_preview") as stop):
+            status, content_type, ticket = self.request("/api/preview", "POST",
+                                                       b'{"clip":"meow","persona":"Whisper"}')
+            self.assertEqual((status, content_type), (200, "application/json; charset=utf-8"))
+            play.assert_not_called()
+            status, _, receipt = self.request("/api/preview/play", "POST", ticket)
+            self.assertEqual(status, 200)
+            with wave.open(io.BytesIO(play.call_args.args[0]), "rb") as wav:
+                self.assertEqual(wav.readframes(wav.getnframes()), b"\x05\x00" * 240)
+            self.assertEqual(self.request("/api/preview/play", "POST", ticket)[0], 409)
+            self.assertEqual(self.request("/api/preview/stop", "POST", receipt)[0], 200)
+            stop.assert_called_once_with("a" * 32)
 
     def test_a_client_that_stopped_waiting_is_ignored(self):
         handler = RequestHandler.__new__(RequestHandler)

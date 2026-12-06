@@ -18,7 +18,7 @@ from .realtime_voice import _NoRedirect
 from .voice_playback import ANSWER_RATE
 
 CLIPS = ("refocus", "return-to-desk", "meow")
-PACK_VERSION = 3
+PACK_VERSION = 4
 MAX_AUDIO_FRAMES = ANSWER_RATE * 15
 MAX_WAV_BYTES = MAX_AUDIO_FRAMES * 4 + 4096
 
@@ -45,6 +45,7 @@ class ElevenLabsPhrases:
         )):
             pcm = self._generate(f"text-to-speech/{quote(self._voice_id, safe='')}", {
                 "text": f"[In character: {delivery}] {line}", "model_id": "eleven_v4",
+                "voice_settings": {"stability": 0.3},
             }, key)
             clips[name] = meow + bytes(ANSWER_RATE // 5) + pcm if name == "refocus" else pcm
         return clips
@@ -97,6 +98,8 @@ class PersonaAudio:
         self._bundled = Path(bundled)
         self._generate = generator
         self._lock = threading.Lock()
+        self._draft_lock = threading.Lock()
+        self._draft: tuple[str, dict[str, bytes]] | None = None
         self._active = self._load()
         self._pending = None
         self._worker = None
@@ -128,6 +131,25 @@ class PersonaAudio:
                     return generated
         return self._bundled / f"{name}.wav"
 
+    def preview(self, name: str, persona: str) -> bytes:
+        with self._lock:
+            active = self._active
+            generating = self._pending and self._pending[1] == persona
+        if active and active["persona"] == persona and active.get("version") == PACK_VERSION:
+            return (self._directory / active["revision"] / f"{name}.wav").read_bytes()
+        if not active and not persona and not generating:
+            return (self._bundled / f"{name}.wav").read_bytes()
+        if self._generate is None:
+            raise RuntimeError("Configure the ElevenLabs API key on this dashboard to preview a new persona.")
+        with self._draft_lock:
+            if self._draft is None or self._draft[0] != persona:
+                self._draft = (persona, self._generate(persona))
+            output = io.BytesIO()
+            with wave.open(output, "wb") as file:
+                file.setparams((1, 2, ANSWER_RATE, 0, "NONE", "not compressed"))
+                file.writeframes(self._draft[1][name])
+            return output.getvalue()
+
     def update(self, persona: str, *, resume=False) -> None:
         with self._lock:
             if self._closed:
@@ -139,7 +161,7 @@ class PersonaAudio:
                 return
             if self._generate is None:
                 self._status = "unavailable"
-                self._message = "Add the ElevenLabs API key on the Pi, then save again."
+                self._message = "Configure the ElevenLabs API key on this dashboard, then save again."
                 return
             self._pending = (uuid4().hex, persona)
             self._status, self._message = "generating", ""
@@ -160,7 +182,8 @@ class PersonaAudio:
                     return
                 job = self._pending
             try:
-                clips = self._generate(job[1])
+                with self._draft_lock:
+                    clips = self._draft[1] if self._draft and self._draft[0] == job[1] else self._generate(job[1])
                 self._publish(job, clips)
             except Exception as error:
                 print(f"Clio could not generate persona audio: {type(error).__name__}", file=sys.stderr, flush=True)

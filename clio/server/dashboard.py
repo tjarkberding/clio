@@ -13,9 +13,10 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 from ..companion_eyes import FACE_ART, EyePhase
-from .persona_audio import PersonaAudio
+from .persona_audio import CLIPS, PersonaAudio
 from .voice_playback import VoicePlayback
 
 OBSERVATION_LIFETIME = 5
@@ -161,6 +162,7 @@ class Dashboard:
         self._cue: str | None = None
         self._voice_sequence = 0
         self._question_status: str | None = None
+        self._prepared_preview: tuple[str, bytes] | None = None
         self._phrases = PersonaAudio(directory, audio_directory, phrase_generator)
         self._playback = VoicePlayback(audio_directory, playback_device, speaker_switch_seconds,
                                        clip_path=self.phrase_path, duplex=duplex)
@@ -196,6 +198,8 @@ class Dashboard:
             self._settings = updated
             if not updated["active"] or updated["silentMode"]:
                 self._playback.cancel_question()
+                self._playback.stop_preview()
+                self._prepared_preview = None
             self._update_voice(now, False)
             self._dirty = True
             self._persist(now)
@@ -331,6 +335,56 @@ class Dashboard:
                     "block": self._active_block()}
 
     # Stimme
+
+    def preview_phrase(self, request, now: int) -> dict | bytes:
+        if (not isinstance(request, dict) or set(request) != {"clip", "persona"}
+                or request["clip"] not in CLIPS):
+            raise ValueError("Select a Clio preview clip.")
+        persona = merged_settings(DEFAULT_SETTINGS, {"persona": request["persona"]})["persona"]
+        with self._lock:
+            if not self._settings["active"] or self._settings["silentMode"]:
+                raise Conflict("Activate Clio and turn off Silent mode to listen.")
+        started = time.monotonic()
+        try:
+            audio = self._phrases.preview(request["clip"], persona)
+        except RuntimeError as error:
+            raise Conflict(str(error)) from None
+        with self._lock:
+            if not self._settings["active"] or self._settings["silentMode"]:
+                raise Conflict("Activate Clio and turn off Silent mode to listen.")
+            recent = self._observation and now + time.monotonic() - started < (
+                self._observation.time + OBSERVATION_LIFETIME)
+            if self._companion_tracking and recent and self._detection and self._playback.enabled:
+                token = uuid4().hex
+                self._prepared_preview = (token, audio)
+                return {"previewId": token}
+            return audio
+
+    @staticmethod
+    def _preview_token(request) -> str:
+        if (not isinstance(request, dict) or set(request) != {"previewId"}
+                or not isinstance(request["previewId"], str)
+                or not re.fullmatch(r"[a-f0-9]{32}", request["previewId"])):
+            raise ValueError("Expected a preview ID.")
+        return request["previewId"]
+
+    def play_preview(self, request, now: int) -> dict:
+        token = self._preview_token(request)
+        with self._lock:
+            if self._prepared_preview is None or self._prepared_preview[0] != token:
+                raise Conflict("This preview has changed. Press Play again.")
+            _, audio = self._prepared_preview
+            self._prepared_preview = None
+            if self._observation is None or now >= self._observation.time + OBSERVATION_LIFETIME:
+                raise Conflict("Clio disconnected. Press Play again to use the browser.")
+            preview_id = self._playback.play_preview(audio)
+            if preview_id is None:
+                raise Conflict("Clio’s speaker is busy. Try again when it is quiet.")
+            return {"previewId": preview_id}
+
+    def stop_preview(self, request, _now: int) -> dict:
+        self._playback.stop_preview(self._preview_token(request))
+        return {"status": "ok"}
 
     def may_listen(self) -> bool:
         """Ob das Mikrofon offen sein darf: Clio ist an, nicht stumm und selbst still."""
@@ -551,6 +605,7 @@ class Dashboard:
                        "tracking": self._companion_tracking, "detection": shown},
             "voice": {"cue": self._cue, "sequence": self._voice_sequence,
                       "localPlayback": self._playback.enabled,
+                      "previewId": self._playback.preview_id(),
                       "question": self._question_status, "phrases": self._phrases.state(),
                       "expression": self._playback.speaking_expression() if self._question_status == "speaking" else None},
             "stats": self._statistics(now, week),

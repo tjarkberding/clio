@@ -10,6 +10,7 @@ import time
 import wave
 from array import array
 from pathlib import Path
+from uuid import uuid4
 from statistics import median
 
 ANSWER_RATE = 24000
@@ -65,6 +66,7 @@ class VoicePlayback:
         self._microphone_closed = float("-inf")
         self._lock = threading.Lock()
         self._player: subprocess.Popen | None = None
+        self._preview_id: str | None = None
         self._question = False
         self._cancelled = False
         self._expressions: tuple[str, ...] = ()
@@ -96,8 +98,39 @@ class VoicePlayback:
 
     def stop_reminder(self) -> None:
         with self._lock:
-            if not self._question:
+            if not self._question and self._preview_id is None:
                 self._stop()
+
+    def play_preview(self, audio: bytes) -> str | None:
+        if not self.enabled:
+            return None
+        with tempfile.TemporaryFile() as preview:
+            preview.write(audio)
+            preview.seek(0)
+            with self._lock:
+                if self._question or self._playing():
+                    return None
+                if not self._start(None, preview, duplex=self._duplex):
+                    return None
+                self._preview_id = uuid4().hex
+                return self._preview_id
+
+    def preview_id(self) -> str | None:
+        with self._lock:
+            return self._preview_id if self._playing() else None
+
+    def stop_preview(self, preview_id: str | None = None) -> None:
+        with self._lock:
+            if self._preview_id and (preview_id is None or preview_id == self._preview_id):
+                self._stop()
+                if self._player is not None:
+                    try:
+                        self._player.wait(STOP_TIMEOUT)
+                    except subprocess.TimeoutExpired:
+                        self._player.kill()
+                        self._player.wait()
+                    self._player = None
+                self._preview_id = None
 
     def begin_question(self) -> bool:
         if not self.enabled:
@@ -111,6 +144,8 @@ class VoicePlayback:
                     self._player.wait(STOP_TIMEOUT)
                 except subprocess.TimeoutExpired:
                     return False
+                self._player = None
+                self._preview_id = None
             self._question, self._cancelled = True, False
             return True
 
@@ -178,18 +213,22 @@ class VoicePlayback:
     def _playing(self) -> bool:
         if self._player and self._player.poll() is not None:
             self._player = None
+            self._preview_id = None
         return self._player is not None
 
     def _stop(self) -> None:
         if self._playing():
             self._player.terminate()
 
-    def _start(self, file: Path, answer=None, *, duplex=False) -> bool:
-        if not file.is_file():
+    def _start(self, file: Path | None, answer=None, *, duplex=False) -> bool:
+        if file is not None and not file.is_file():
             print(f"Clio voice clip is unavailable: {file}", file=sys.stderr, flush=True)
             return False
         device = "pipewire" if duplex else self._device
-        command = ["aplay", "-q", "-D", device, "--", str(file)] + (["-"] if answer else [])
+        inputs = [str(file)] if file is not None else []
+        if answer is not None:
+            inputs.append("-")
+        command = ["aplay", "-q", "-D", device, "--", *inputs]
         options = {}
         if duplex:
             command.insert(2, "--buffer-time=80000")
