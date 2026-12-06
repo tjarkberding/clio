@@ -55,8 +55,8 @@ class VoicePlayback:
     damit ein Bluetooth-Lautsprecher aus dem Telefonmodus zurück ist.
     """
 
-    def __init__(self, audio_directory, device: str | None, switch_seconds: float = 0.0):
-        self._directory = Path(audio_directory)
+    def __init__(self, audio_directory, device: str | None, switch_seconds: float = 0.0, *, clip_path=None):
+        self._clip_path = clip_path or (lambda clip: Path(audio_directory) / f"{clip}.wav")
         self._device = device
         self._switch_seconds = switch_seconds
         self._microphone_open = False
@@ -87,7 +87,7 @@ class VoicePlayback:
             return
         with self._lock:
             if not self._question and not self._playing():
-                self._start(self._directory / f"{cue}.wav")
+                self._start(self._clip_path(cue))
 
     def stop_reminder(self) -> None:
         with self._lock:
@@ -118,7 +118,7 @@ class VoicePlayback:
         if not self.enabled or not pcm:
             return
         expressions = speech_expressions(pcm, text)
-        meow = self._directory / "meow.wav"
+        meow = self._clip_path("meow")
         meow_seconds = _clip_duration(meow)
         with tempfile.TemporaryFile() as answer:
             with wave.open(answer, "wb") as out:

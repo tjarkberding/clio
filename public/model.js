@@ -43,16 +43,19 @@
   }
 
   let geometry;
-  const loading = new Promise((resolve, reject) => {
-    new T.STLLoader().load('/clio-gehaeuse.stl?v=2', (loaded) => {
-      colourEngravings(loaded);
-      // CAD is Z-up with the front at y = 0; the scene is Y-up with the front facing +z.
-      loaded.rotateX(-Math.PI / 2);
-      loaded.translate(-CENTER.x, -CENTER.z, CENTER.y);
-      geometry = T.toCreasedNormals(loaded, (35 * Math.PI) / 180);
-      resolve(geometry);
-    }, undefined, reject);
-  });
+  let loading;
+  function loadHousing() {
+    return loading ??= new Promise((resolve, reject) => {
+      new T.STLLoader().load('/clio-gehaeuse.stl?v=2', (loaded) => {
+        colourEngravings(loaded);
+        // CAD is Z-up with the front at y = 0; the scene is Y-up with the front facing +z.
+        loaded.rotateX(-Math.PI / 2);
+        loaded.translate(-CENTER.x, -CENTER.z, CENTER.y);
+        geometry = T.toCreasedNormals(loaded, (35 * Math.PI) / 180);
+        resolve(geometry);
+      }, undefined, reject);
+    });
+  }
 
   function eyes() {
     const face = document.createElement('div');
@@ -77,7 +80,21 @@
   }
 
   window.buildClioModel = function buildClioModel(stage, fixed = false) {
-    const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer;
+    try {
+      renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      const face = document.createElement('span');
+      face.className = 'face model-fallback';
+      face.dataset.face = '';
+      face.dataset.art = 'cat';
+      face.dataset.eyePhase = 'attentive';
+      face.dataset.active = 'on';
+      face.setAttribute('aria-hidden', 'true');
+      face.append(document.createElement('i'), document.createElement('i'));
+      stage.append(face);
+      return fixed ? null : face;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -119,7 +136,7 @@
     };
 
     const white = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
-    loading.then((loaded) => {
+    loadHousing().then((loaded) => {
       pivot.add(new T.Mesh(loaded, white));
       addCameras();
       dirty = true;

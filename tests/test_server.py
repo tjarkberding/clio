@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+import wave
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -15,6 +16,7 @@ from urllib.request import Request, urlopen
 from clio.dashboard_link import DashboardLink
 from clio.learning import Settings
 from clio.server.dashboard import Conflict, Dashboard
+from clio.server.persona_audio import CLIPS
 from clio.server.web import RequestHandler, create_server
 
 NOON = int(datetime(2026, 12, 2, 12).timestamp())  # Mittwoch
@@ -89,6 +91,43 @@ class DashboardTest(unittest.TestCase):
         self.dashboard.set_settings({"persona": "  A cheeky\n cat  "}, NOON)
         self.assertEqual(Dashboard(self.data).state(NOON)["settings"]["persona"], "A cheeky cat")
 
+    def test_persona_audio_survives_restart_and_a_failed_regeneration(self):
+        audio = {name: bytes([index, 0]) * 240 for index, name in enumerate(CLIPS, 1)}
+        generate = Mock(side_effect=[audio, RuntimeError("ElevenLabs unavailable")])
+        dashboard = Dashboard(self.data, audio_directory=PUBLIC / "audio", phrase_generator=generate)
+        self.addCleanup(dashboard.close)
+        saved = dashboard.set_settings({"persona": "a cheeky kitten", "wakePhrase": "hello clio"}, NOON)
+        self.assertIn(saved["voice"]["phrases"]["status"], ("generating", "ready"))
+        for _ in range(100):
+            voice = dashboard.state(NOON)["voice"]["phrases"]
+            if voice["status"] == "ready":
+                break
+            time.sleep(0.01)
+        self.assertEqual(voice["status"], "ready")
+        files = {name: dashboard.phrase_path(name) for name in CLIPS}
+        for name, file in files.items():
+            with wave.open(str(file), "rb") as wav:
+                self.assertEqual((wav.getframerate(), wav.getnchannels(), wav.getsampwidth()), (24000, 1, 2))
+                self.assertEqual(wav.readframes(wav.getnframes()), audio[name])
+
+        dashboard.close()
+        dashboard = Dashboard(self.data, audio_directory=PUBLIC / "audio", phrase_generator=generate)
+        self.addCleanup(dashboard.close)
+        state = dashboard.state(NOON)
+        self.assertEqual(state["settings"]["wakePhrase"], "hello clio")
+        self.assertEqual(state["settings"]["persona"], "a cheeky kitten")
+        self.assertEqual(state["voice"]["phrases"], voice)
+        generate.assert_called_once_with("a cheeky kitten")
+
+        dashboard.set_settings({"persona": "a gentle kitten"}, NOON)
+        for _ in range(100):
+            failed = dashboard.state(NOON)["voice"]["phrases"]
+            if failed["status"] == "error":
+                break
+            time.sleep(0.01)
+        self.assertEqual((failed["status"], failed["revision"]), ("error", voice["revision"]))
+        self.assertEqual(files, {name: dashboard.phrase_path(name) for name in CLIPS})
+
     def test_earlier_weeks_show_their_own_days(self):
         self.start()
         self.dashboard.report_companion(report(self.learning(NOON + 600, 600)), NOON + 600)
@@ -153,7 +192,10 @@ class HttpTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        dashboard = Dashboard(directory.name, companion_tracking=True)
+        self.pcm = bytes((20, 0)) * 240
+        dashboard = Dashboard(directory.name, companion_tracking=True, audio_directory=PUBLIC / "audio",
+                              phrase_generator=lambda _: dict.fromkeys(CLIPS, self.pcm))
+        self.addCleanup(dashboard.close)
         server = create_server(dashboard, PUBLIC, "127.0.0.1", 0)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.server_close)
@@ -182,6 +224,23 @@ class HttpTest(unittest.TestCase):
         self.assertEqual((past["week"], past["weekSeconds"]), (-2, 0))
         for bad in ("week=1", "week=x", "week="):
             self.assertEqual(self.request(f"/api/state?{bad}")[0], 400, bad)
+
+    def test_play_previews_switch_from_bundled_to_generated_wavs(self):
+        path = "/audio/meow.wav"
+        bundled = self.request(path)[2]
+        self.assertEqual(self.request("/api/settings", "PUT", b'{"persona":"a cheerful cat"}')[0], 200)
+        for _ in range(100):
+            phrases = json.loads(self.request("/api/state")[2])["voice"]["phrases"]
+            if phrases["status"] == "ready":
+                break
+            time.sleep(0.01)
+        self.assertEqual(phrases["status"], "ready")
+        for name in CLIPS:
+            status, content_type, body = self.request(f"/audio/{name}.wav?v={phrases['revision']}")
+            self.assertEqual((status, content_type), (200, "audio/wav"))
+            self.assertNotEqual(body, bundled)
+            with wave.open(io.BytesIO(body), "rb") as wav:
+                self.assertEqual(wav.readframes(wav.getnframes()), self.pcm)
 
     def test_errors_have_the_status_the_page_expects(self):
         cases = ((b"{", 400), (b'{"action": NaN}', 400), (b'{"action": "skip"}', 409),

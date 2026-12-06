@@ -47,6 +47,7 @@ const modelStages = findAll('[data-model]');
 const modelFaces = modelStages.map((stageElement) => window.buildClioModel(stageElement, stageElement.dataset.model === 'fixed'));
 const faces = [...findAll('[data-face]'), ...modelFaces.filter(Boolean)];
 const previewFace = modelFaces[modelStages.indexOf(find('#preview-stage'))];
+const snapshotKey = 'clio.dashboard-state.v1';
 const form = find('#focus-form');
 const timingFields = [...form.querySelectorAll('input')];
 const wakeForm = find('#wake-form');
@@ -90,6 +91,37 @@ let previewPhase;
 let weekOffset = 0;
 let route = 'home';
 let attempted = false;
+let savedSnapshot = '';
+
+function readSnapshot() {
+  try {
+    const raw = localStorage.getItem(snapshotKey);
+    const cached = JSON.parse(raw);
+    if (!cached?.settings || !cached.device || !cached.timer || !cached.voice
+        || !Array.isArray(cached.stats?.days) || cached.stats.days.length !== 7
+        || cached.stats.days.some(({ date }) => !Number.isFinite(Date.parse(date)))) return;
+    savedSnapshot = raw;
+    return cached;
+  } catch {
+    // When storage is unavailable or invalid, start with the live request.
+  }
+}
+
+function cacheSnapshot({ settings, timer, stats, device, voice }) {
+  if (stats.week !== 0) return;
+  const snapshot = JSON.stringify({
+    settings, timer, stats,
+    device: { connected: false, tracking: device.tracking },
+    voice: { phrases: voice.phrases },
+  });
+  if (snapshot === savedSnapshot) return;
+  try {
+    localStorage.setItem(snapshotKey, snapshot);
+    savedSnapshot = snapshot;
+  } catch {
+    // Live dashboard functionality does not depend on writable browser storage.
+  }
+}
 
 function showPage(moveFocus = false) {
   const requested = location.hash.slice(1);
@@ -241,7 +273,7 @@ function renderPreview() {
     const strong = Object.assign(document.createElement('b'), { textContent: lead });
     caption.replaceChildren(...(lead ? [strong] : []), text);
   }
-  if (!state) return;
+  if (!state || !previewFace) return;
   const shown = previewPhase ?? deskEyeArt[live] ?? live;
   previewFace.dataset.eyePhase = shown;
   previewFace.dataset.active = previewPhase || state.settings.active ? 'on' : 'off';
@@ -310,6 +342,14 @@ function renderPersona() {
   personaForm.querySelector('button[type="submit"]').disabled = disabled;
   if (state && !personaEdited) personaText.value = state.settings.persona ?? '';
   find('#persona-count').textContent = `${personaText.value.length} / 500`;
+  const phrases = state?.voice?.phrases;
+  const description = find('#phrase-status');
+  const message = {
+    bundled: 'Playing the original Clio clips. Save a persona to generate your own.',
+    generating: 'Generating your three clips. You can play the previous set while you wait.',
+    ready: 'Your generated clips are ready.',
+  }[phrases?.status] ?? phrases?.message;
+  if (description.textContent !== (message ?? '')) description.textContent = message ?? '';
   const canPlay = online && state?.settings.active && !state.settings.silentMode;
   if (!canPlay) stopPhrase();
   for (const button of phraseButtons) {
@@ -421,6 +461,7 @@ async function refresh(force = false) {
     if (revision !== generation) return;
     if (!online) showNotice();
     state = result;
+    cacheSnapshot(result);
     online = true;
     attempted = true;
     render();
@@ -445,6 +486,7 @@ async function update(path, method, values, onSaved = () => {}) {
   try {
     const result = await request(path, method, values);
     // Writes answer with the current week; the page may be showing another one.
+    cacheSnapshot(result);
     state = weekQuery() === 0 ? result : { ...result, stats: state.stats };
     onSaved();
   } catch (error) {
@@ -496,11 +538,13 @@ for (const button of phraseButtons) {
     }
     stopPhrase();
     playingPhrase = button.dataset.phrase;
-    phraseAudio.src = playingPhrase;
+    const revision = state?.voice?.phrases?.revision ?? 'bundled';
+    phraseAudio.src = `/audio/${playingPhrase}.wav?v=${encodeURIComponent(revision)}`;
     renderPersona();
     try {
       await phraseAudio.play();
     } catch {
+      if (playingPhrase !== button.dataset.phrase) return;
       stopPhrase();
       renderPersona();
       showNotice('This phrase could not play. Try again.', true);
@@ -593,8 +637,10 @@ window.addEventListener('hashchange', () => showPage(true));
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
 });
-renderPreview();
+state = readSnapshot();
 showPage();
+render();
+renderPreview();
 refresh();
 window.setInterval(refresh, 1000);
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));

@@ -36,7 +36,9 @@ docker compose -f compose.yaml -f compose.speaker.yaml up --build -d
 
 Run `aplay -l` on the Pi to list playback hardware and `aplay -L` to see ALSA device names. To select a specific output, set `CLIO_ALSA_DEVICE` in `.env` to a name from that list. The default is `default`. Use `ls -ln /dev/snd` to check the playback device's numeric group ID and set `CLIO_AUDIO_GID` if it differs from the default of `29`.
 
-Clio plays the bundled **Refocus** and **Return to desk** clips offline. Each starts with a meow and uses an ElevenLabs character voice with a soft purr mixed under the words. You can preview both reminders or the standalone **Meow** from **Voice reminders** in the Companion tab. Silent mode stops both the browser preview and the Pi speaker.
+Save a persona in the Companion tab to generate **Refocus**, **Back to your desk**, and a kitten **Meow** through ElevenLabs. The Play buttons and the Pi speaker use the last complete set. Clio ships with default clips that work offline. Silent mode stops both browser previews and the Pi speaker.
+
+The Pi stores settings, focus history, and generated WAVs under `CLIO_DATA_DIR` (`~/.local/share/clio-dashboard/data` with `scripts/clio.sh`). Docker uses the persistent `clio-data` volume. The browser remembers the last confirmed settings, timer, and current-week stats so it can display them while the server reconnects.
 
 During a focus block, Clio speaks once per distraction when it reaches the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds. A visible face selects “Hey. Back to the task. You’ve got this.” An absent face selects “Come on back. Your focus block is still running.”
 
@@ -48,7 +50,7 @@ Say **"Hey Clio"** during the loading animation to discard the pending reply and
 
 On a Pi with the [echo-cancelled audio setup](docs/pi-einrichtung.md#sprachantworten-unterbrechen), say **“shut up”**, **“be quiet”**, or **“hör auf zu reden”** while Clio is thinking or speaking. The Pi recognizes these commands locally and stops the reply without speaking again. Clio’s expressions change with the reply’s audio level and wording. Other setups close the microphone before playback and wait `CLIO_SPEAKER_SWITCH_SECONDS` (default 2.5) for Bluetooth to switch profiles. Silent mode and deactivation close the microphone. The Companion tab shows the current voice status.
 
-On the Pi, `scripts/clio.sh start` turns listening on when the Vosk model is in `models/`. Set `CLIO_ELEVENLABS_AGENT_ID` or save it in `~/.config/clio/elevenlabs-agent-id`. Keep the API key with ElevenAgents access in `~/.config/clio/elevenlabs-key`. With Docker, set `CLIO_ELEVENLABS_AGENT_ID` in `.env`, put the model into `models/`, and save the key in `.env.elevenlabs-key` where the container user can read it. Then add the voice and speaker overrides.
+On the Pi, `scripts/clio.sh start` turns listening on when the Vosk model is in `models/`. Set `CLIO_ELEVENLABS_AGENT_ID` or save it in `~/.config/clio/elevenlabs-agent-id`. Keep the API key with ElevenAgents access in `~/.config/clio/elevenlabs-key`. Persona audio also requires Text to Speech and Sound Effects access. With Docker, set `CLIO_ELEVENLABS_AGENT_ID` in `.env`, put the model into `models/`, and save the key in `.env.elevenlabs-key` where the container user can read it. Then add the voice and speaker overrides.
 
 ```sh
 docker compose -f compose.yaml -f compose.speaker.yaml -f compose.voice.yaml up --build -d

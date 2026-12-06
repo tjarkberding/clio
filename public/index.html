@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Your Clio companion, stats, and focus dashboard.">
   <title>Clio · Focus companion</title>
-  <link rel="stylesheet" href="/styles.css?v=29">
+  <link rel="stylesheet" href="/styles.css?v=30">
   <script src="/vendor/three-bundle.js?v=1" defer></script>
-  <script src="/model.js?v=6" defer></script>
-  <script src="/app.js?v=20" defer></script>
+  <script src="/model.js?v=7" defer></script>
+  <script src="/app.js?v=21" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -84,11 +84,11 @@
             <label for="persona-text"><strong>Persona</strong><small>How Clio should sound and react when it talks to you. Clio generates its standard phrases in this persona.</small></label>
             <textarea id="persona-text" name="persona" rows="4" maxlength="500" spellcheck="true" placeholder="A cheeky cat who teases me when I slack off, but cheers loudly when I finish a block." disabled></textarea>
             <div class="persona-row"><span class="subtle persona-count" id="persona-count" aria-live="off">0 / 500</span><button type="submit" class="button" disabled>Save</button></div>
-            <p class="subtle phrases-note">These buttons play the standard phrases generated from your persona.</p>
+            <p class="subtle phrases-note" id="phrase-status" role="status"></p>
             <div class="phrases" role="group" aria-label="Preview the standard phrases">
-              <button type="button" class="phrase" data-phrase="/audio/refocus.wav?v=3" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Refocus</span></button>
-              <button type="button" class="phrase" data-phrase="/audio/return-to-desk.wav?v=3" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Back to your desk</span></button>
-              <button type="button" class="phrase" data-phrase="/audio/meow.wav?v=3" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Meow</span></button>
+              <button type="button" class="phrase" data-phrase="refocus" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Refocus</span></button>
+              <button type="button" class="phrase" data-phrase="return-to-desk" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Back to your desk</span></button>
+              <button type="button" class="phrase" data-phrase="meow" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Meow</span></button>
             </div>
             <audio id="phrase-audio" preload="none"></audio>
           </form>

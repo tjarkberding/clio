@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from ..companion_eyes import FACE_ART, EyePhase
+from .persona_audio import PersonaAudio
 from .voice_playback import VoicePlayback
 
 OBSERVATION_LIFETIME = 5
@@ -141,7 +142,7 @@ class Dashboard:
 
     def __init__(self, data_directory, demo: bool = False, audio_directory=Path(),
                  playback_device: str | None = None, companion_tracking: bool = False,
-                 speaker_switch_seconds: float = 0.0):
+                 speaker_switch_seconds: float = 0.0, *, phrase_generator=None):
         directory = Path(data_directory)
         directory.mkdir(parents=True, exist_ok=True)
         self._file = directory / "dashboard.json"
@@ -158,11 +159,14 @@ class Dashboard:
         self._cue: str | None = None
         self._voice_sequence = 0
         self._question_status: str | None = None
-        self._playback = VoicePlayback(audio_directory, playback_device, speaker_switch_seconds)
+        self._phrases = PersonaAudio(directory, audio_directory, phrase_generator)
+        self._playback = VoicePlayback(audio_directory, playback_device, speaker_switch_seconds,
+                                       clip_path=self.phrase_path)
         self._dirty = False
         self._last_saved = 0
         self._lock = threading.Lock()
         self._load()
+        self._phrases.update(self._settings["persona"], resume=True)
 
     # Befehle und Abfragen
 
@@ -180,6 +184,9 @@ class Dashboard:
         with self._lock:
             return self._settings["wakePhrase"]
 
+    def phrase_path(self, name: str) -> Path:
+        return self._phrases.clip(name)
+
     def set_settings(self, patch, now: int) -> dict:
         with self._lock:
             updated = merged_settings(self._settings, patch)
@@ -190,6 +197,8 @@ class Dashboard:
             self._update_voice(now, False)
             self._dirty = True
             self._persist(now)
+            if "persona" in patch:
+                self._phrases.update(updated["persona"])
             return self._state(now)
 
     def timer_command(self, command, now: int) -> dict:
@@ -348,6 +357,7 @@ class Dashboard:
             self._question_status = status
 
     def close(self) -> None:
+        self._phrases.close()
         self._playback.close()
 
     def _distract_since(self, started: int) -> None:
@@ -527,7 +537,7 @@ class Dashboard:
                        "tracking": self._companion_tracking, "detection": shown},
             "voice": {"cue": self._cue, "sequence": self._voice_sequence,
                       "localPlayback": self._playback.enabled,
-                      "question": self._question_status,
+                      "question": self._question_status, "phrases": self._phrases.state(),
                       "expression": self._playback.speaking_expression() if self._question_status == "speaking" else None},
             "stats": self._statistics(now, week),
         })

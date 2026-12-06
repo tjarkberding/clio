@@ -8,8 +8,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from .dashboard import Conflict, Dashboard
+from .persona_audio import CLIPS
 
 MAX_PAYLOAD = 4096
+PHRASE_PATHS = {f"/audio/{clip}.wav": clip for clip in CLIPS}
 
 
 def create_server(dashboard: Dashboard, public_directory, host: str, port: int) -> ThreadingHTTPServer:
@@ -43,6 +45,19 @@ class RequestHandler(SimpleHTTPRequestHandler):
             self._handle(lambda: self._dashboard.state(int(time.time()), self._week()))
         else:
             super().do_GET()
+
+    def translate_path(self, path: str) -> str:
+        phrase = PHRASE_PATHS.get(path.split("?", 1)[0])
+        if phrase:
+            clip = self._dashboard.phrase_path(phrase)
+            if clip.is_file():
+                return str(clip)
+        return super().translate_path(path)
+
+    def end_headers(self) -> None:
+        if getattr(self, "path", "").split("?", 1)[0] in PHRASE_PATHS:
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
     def do_PUT(self) -> None:
         self._command({"/api/settings": self._dashboard.set_settings})

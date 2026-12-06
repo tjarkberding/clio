@@ -413,6 +413,10 @@ progress::-moz-progress-bar { background: var(--dark); border-radius: 4px; }
 /* 3D model */
 .model-stage { position: relative; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .model-stage[data-dragging] { cursor: grabbing; }
+.model-fallback { position: absolute; inset: 0; margin: auto; height: max-content; }
+.model-stage .model-fallback i { width: clamp(52px, 11vw, 110px); height: clamp(45px, 9vw, 94px); }
+.logo-mark .model-fallback { gap: 3px; }
+.logo-mark .model-fallback i { width: 23px; height: 18px; }
 .model-canvas, .model-overlay { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .model-overlay { pointer-events: none; overflow: hidden; }
 .model-hint { position: absolute; left: 0; right: 0; bottom: 8px; margin: 0; text-align: center; font-size: .72rem; font-weight: 600; letter-spacing: .02em; color: #a3a199; pointer-events: none; opacity: .8; }
