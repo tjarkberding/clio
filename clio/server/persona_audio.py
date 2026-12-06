@@ -18,6 +18,7 @@ from .realtime_voice import _NoRedirect
 from .voice_playback import ANSWER_RATE
 
 CLIPS = ("refocus", "return-to-desk", "meow")
+PACK_VERSION = 2
 MAX_AUDIO_FRAMES = ANSWER_RATE * 15
 MAX_WAV_BYTES = MAX_AUDIO_FRAMES * 4 + 4096
 
@@ -45,12 +46,12 @@ class ElevenLabsPhrases:
         clips = {"meow": meow}
         for name, line in zip(CLIPS, (
             "Hey. Back to the task. You've got this.",
-            "Come on back. Your focus block is still running.",
+            "Come back. Your focus block is still running.",
         )):
             pcm = self._generate(f"text-to-speech/{quote(self._voice_id, safe='')}", {
                 "text": f"[{tone}] {line}", "model_id": "eleven_v4",
             }, key)
-            clips[name] = meow + bytes(ANSWER_RATE // 5) + pcm
+            clips[name] = meow + bytes(ANSWER_RATE // 5) + pcm if name == "refocus" else pcm
         return clips
 
     @staticmethod
@@ -134,9 +135,12 @@ class PersonaAudio:
 
     def update(self, persona: str, *, resume=False) -> None:
         with self._lock:
-            if self._closed or (resume and (
-                    self._active and self._active["persona"] == persona
-                    or not self._active and not persona)):
+            if self._closed:
+                return
+            if resume and not self._active and not persona:
+                return
+            if resume and self._active and self._active["persona"] == persona and (
+                    self._active.get("version") == PACK_VERSION or self._generate is None):
                 return
             if self._generate is None:
                 self._status = "unavailable"
@@ -182,7 +186,7 @@ class PersonaAudio:
                 with wave.open(str(pack / f"{name}.wav"), "wb") as file:
                     file.setparams((1, 2, ANSWER_RATE, 0, "NONE", "not compressed"))
                     file.writeframes(clips[name])
-            active = {"revision": revision, "persona": persona}
+            active = {"revision": revision, "persona": persona, "version": PACK_VERSION}
             manifest = stage / "current.json"
             manifest.write_text(json.dumps(active), encoding="utf-8")
             with self._lock:

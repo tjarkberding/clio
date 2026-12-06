@@ -23,6 +23,7 @@ SAVE_INTERVAL = 15
 DISTRACTION_TOLERANCE = 10  # nur für Clients ohne Companion
 VOICE_THRESHOLD = 20  # nur für Clients ohne Companion
 VOICE_LEVEL = 2  # Eskalationsstufe der Ansage
+DESK_REMINDER_SECONDS = 4
 MAX_REPORTED_DISTRACTION = 24 * 60 * 60
 
 REASONS = ("absent", "head_turned", "phone", "eyes_closed", "gaze_away")
@@ -76,6 +77,7 @@ class _Detection:
 class _Distraction:
     started: int
     handled: bool = False
+    desk_away: bool = False
 
 
 def _is_int(value) -> bool:
@@ -142,7 +144,7 @@ class Dashboard:
 
     def __init__(self, data_directory, demo: bool = False, audio_directory=Path(),
                  playback_device: str | None = None, companion_tracking: bool = False,
-                 speaker_switch_seconds: float = 0.0, *, phrase_generator=None):
+                 speaker_switch_seconds: float = 0.0, *, phrase_generator=None, duplex=False):
         directory = Path(data_directory)
         directory.mkdir(parents=True, exist_ok=True)
         self._file = directory / "dashboard.json"
@@ -161,7 +163,7 @@ class Dashboard:
         self._question_status: str | None = None
         self._phrases = PersonaAudio(directory, audio_directory, phrase_generator)
         self._playback = VoicePlayback(audio_directory, playback_device, speaker_switch_seconds,
-                                       clip_path=self.phrase_path)
+                                       clip_path=self.phrase_path, duplex=duplex)
         self._dirty = False
         self._last_saved = 0
         self._lock = threading.Lock()
@@ -259,15 +261,15 @@ class Dashboard:
 
     def report_companion(self, report, now: int) -> dict:
         """Meldung des Companion: Erkennung und Lernzeit des laufenden Blocks."""
-        required = ("x", "y", "present", "reason", "interruptionSeconds", "escalationLevel",
-                    "learning")
-        if (not isinstance(report, dict) or len(report) != (8 if "eyePhase" in report else 7)
-                or any(key not in report for key in required)):
+        required = {"x", "y", "present", "reason", "interruptionSeconds", "escalationLevel", "learning"}
+        if (not isinstance(report, dict) or not required <= report.keys()
+                or report.keys() - (required | {"eyePhase", "deskAwaySeconds"})):
             raise ValueError("Expected the Companion detection and learning report.")
         face = _read_face({"x": report["x"], "y": report["y"]})
         present, reason = report["present"], report["reason"]
         interruption, level = report["interruptionSeconds"], report["escalationLevel"]
         eye_phase = report.get("eyePhase")
+        desk_away = report.get("deskAwaySeconds")
         if (not (present is None or isinstance(present, bool))
                 or not (reason is None or reason in REASONS)
                 or not _is_int(interruption)
@@ -275,6 +277,9 @@ class Dashboard:
                 or not _is_int(level) or not 0 <= level <= 3
                 or not (eye_phase is None or eye_phase in EYE_PHASES)):
             raise ValueError("Invalid Companion detection values.")
+        if desk_away is not None and (present is not False or face is not None
+                or not _is_int(desk_away) or not 0 <= desk_away <= MAX_REPORTED_DISTRACTION):
+            raise ValueError("Invalid Companion desk absence duration.")
         learning = report["learning"]
         if learning is not None and (
                 not isinstance(learning, dict)
@@ -309,10 +314,17 @@ class Dashboard:
                 shown = "chill"
             self._detection = _Detection(present, reason if live else None,
                                          interruption if live else 0, level if live else 0, shown)
-            distracted = current and reason is not None
-            self._observation = _Observation(now, face, not distracted)
+            # A visible face can confirm presence even while the pose tracker reports absence.
+            distracted = current and (desk_away is not None or (
+                reason is not None and (reason != "absent" or "deskAwaySeconds" not in report)))
             if distracted:
-                self._distract_since(now - self._detection.interruption)
+                # A return between reports can show up as a drop in the camera's absence timer.
+                if (desk_away is not None and self._distraction is not None and self._distraction.desk_away
+                        and desk_away < self._observation.time - self._distraction.started):
+                    self._reset_voice()
+                self._distract_since(now - (desk_away if desk_away is not None else interruption),
+                                     desk_away=desk_away is not None)
+            self._observation = _Observation(now, face, not distracted)
             self._update_voice(now, True)
             self._maybe_persist(now)
             return {"tracking": self._companion_tracking, "active": self._settings["active"],
@@ -360,9 +372,11 @@ class Dashboard:
         self._phrases.close()
         self._playback.close()
 
-    def _distract_since(self, started: int) -> None:
+    def _distract_since(self, started: int, *, desk_away=False) -> None:
+        if self._distraction is not None and self._distraction.desk_away != desk_away:
+            self._reset_voice()
         if self._distraction is None:
-            self._distraction = _Distraction(started)
+            self._distraction = _Distraction(started, desk_away=desk_away)
         else:
             self._distraction.started = started
 
@@ -385,20 +399,20 @@ class Dashboard:
             self._cue = None
             self._playback.stop_reminder()
             return
-        # Der Companion meldet die Eskalationsstufe; sie entscheidet über die Ansage.
-        if self._detection:
+        if distraction.desk_away:
+            due = now - distraction.started >= DESK_REMINDER_SECONDS
+        elif self._detection:
             due = self._detection.level >= VOICE_LEVEL
         else:
             due = now - distraction.started >= VOICE_THRESHOLD
         if new_observation and not distraction.handled and due:
-            distraction.handled = True
-            if self._detection:
-                absent = self._detection.reason == "absent"
-            else:
-                absent = observation.face is None
-            self._cue = "return-to-desk" if absent else "refocus"
-            self._voice_sequence += 1
-            self._playback.play(self._cue)
+            absent = distraction.desk_away or (
+                self._detection.reason == "absent" if self._detection else observation.face is None)
+            cue = "return-to-desk" if absent else "refocus"
+            if self._playback.play(cue):
+                distraction.handled = True
+                self._cue = cue
+                self._voice_sequence += 1
 
     # Timer und Blöcke
 

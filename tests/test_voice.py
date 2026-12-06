@@ -306,6 +306,15 @@ class VoicePlaybackTest(unittest.TestCase):
         self.assertEqual((command[0], command[3], command[4]), ("sh", "2.5", "aplay"))
         self.assertTrue(playback.playing())
 
+    def test_duplex_reminders_play_immediately_with_the_microphone_open(self):
+        playback = VoicePlayback(self.directory, "default", 2.5, duplex=True)
+        playback.set_microphone_open(True)
+        self.assertTrue(playback.play("refocus"))
+        self.assertFalse(playback.play("refocus"))
+
+        self.assertEqual(self.popen.call_args.args[0][:5], ["aplay", "-q", "--buffer-time=80000", "-D", "pipewire"])
+        self.assertEqual(self.popen.call_args.kwargs["env"]["PIPEWIRE_NODE"], "clio_echo_sink")
+
     def test_the_answer_follows_the_meow_as_a_wave_file(self):
         played = []
 

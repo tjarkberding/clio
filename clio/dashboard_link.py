@@ -239,6 +239,7 @@ class DashboardLink:
             "x": x,
             "y": y,
             "present": present,
+            "deskAwaySeconds": int(now - block.absent_since) if block and block.absent_since is not None else None,
             "reason": status.distraction.value if status and status.distraction else None,
             "interruptionSeconds": int(status.interruption_time) if status else 0,
             "escalationLevel": self._escalation_level(),

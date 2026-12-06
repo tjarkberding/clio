@@ -40,7 +40,7 @@ Save a persona in the Companion tab to generate **Refocus**, **Back to your desk
 
 The Pi stores settings, focus history, and generated WAVs under `CLIO_DATA_DIR` (`~/.local/share/clio-dashboard/data` with `scripts/clio.sh`). Docker uses the persistent `clio-data` volume. The browser remembers the last confirmed settings, timer, and current-week stats so it can display them while the server reconnects.
 
-During a focus block, Clio speaks once per distraction when it reaches the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds. A visible face selects “Hey. Back to the task. You’ve got this.” An absent face selects “Come on back. Your focus block is still running.”
+During a focus block, Clio says “Come back” after the desk has been empty for four seconds. It gives one reminder per absence. Other distractions trigger “Hey. Back to the task. You’ve got this.” at the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds.
 
 ## Ask Clio with "Hey Clio"
 

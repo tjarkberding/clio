@@ -55,10 +55,12 @@ class VoicePlayback:
     damit ein Bluetooth-Lautsprecher aus dem Telefonmodus zurück ist.
     """
 
-    def __init__(self, audio_directory, device: str | None, switch_seconds: float = 0.0, *, clip_path=None):
+    def __init__(self, audio_directory, device: str | None, switch_seconds: float = 0.0, *,
+                 clip_path=None, duplex=False):
         self._clip_path = clip_path or (lambda clip: Path(audio_directory) / f"{clip}.wav")
         self._device = device
         self._switch_seconds = switch_seconds
+        self._duplex = duplex
         self._microphone_open = False
         self._microphone_closed = float("-inf")
         self._lock = threading.Lock()
@@ -82,12 +84,15 @@ class VoicePlayback:
                 self._microphone_closed = time.monotonic()
             self._microphone_open = is_open
 
-    def play(self, cue: str) -> None:
+    def play(self, cue: str) -> bool:
+        """Accept a reminder unless another reminder or voice question is active."""
         if not self.enabled:
-            return
+            return True
         with self._lock:
-            if not self._question and not self._playing():
-                self._start(self._clip_path(cue))
+            if self._question or self._playing():
+                return False
+            self._start(self._clip_path(cue), duplex=self._duplex)
+            return True
 
     def stop_reminder(self) -> None:
         with self._lock:

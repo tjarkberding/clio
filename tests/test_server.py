@@ -186,9 +186,44 @@ class DashboardTest(unittest.TestCase):
         voice = self.dashboard.state(now + 1)["voice"]
         self.assertEqual((voice["cue"], voice["sequence"]), ("refocus", 1))
 
+    def test_the_empty_desk_reminder_uses_four_seconds_even_before_learning_marks_absence(self):
+        self.start()
+        for seconds, duration, reason, expected in (
+            (3, 3, None, 0), (4, 4, None, 1), (8, 8, None, 1), (12, 12, "absent", 1),
+            (13, 0, None, 1), (17, 4, None, 2),
+        ):
+            with self.subTest(seconds=seconds):
+                now = NOON + seconds
+                self.dashboard.report_companion({**report(self.learning(now, 0), reason=reason),
+                                                  "x": None, "y": None, "present": False,
+                                                  "deskAwaySeconds": duration}, now)
+                voice = self.dashboard.state(now)["voice"]
+                cue = "return-to-desk" if expected and duration >= 4 else None
+                self.assertEqual((voice["cue"], voice["sequence"]), (cue, expected))
+
+    def test_a_face_in_frame_blocks_the_empty_desk_reminder_even_when_the_pose_is_missing(self):
+        self.start()
+        now = NOON + 20
+        self.dashboard.report_companion({**report(self.learning(now, 0), "absent", 2, 20),
+                                          "present": False, "deskAwaySeconds": None}, now)
+        self.assertIsNone(self.dashboard.state(now)["voice"]["cue"])
+
+    def test_the_empty_desk_reminder_stays_quiet_in_silent_mode_and_during_breaks(self):
+        self.start()
+        self.dashboard.set_settings({"silentMode": True}, NOON)
+        away = {**report(self.learning(NOON + 4, 0)), "present": False,
+                "x": None, "y": None, "deskAwaySeconds": 4}
+        self.dashboard.report_companion(away, NOON + 4)
+        self.assertIsNone(self.dashboard.state(NOON + 4)["voice"]["cue"])
+        self.dashboard.set_settings({"silentMode": False}, NOON + 4)
+        self.dashboard.timer_command({"action": "skip"}, NOON + 5)
+        self.dashboard.report_companion(away, NOON + 6)
+        self.assertEqual(self.dashboard.state(NOON + 6)["voice"]["sequence"], 0)
+
     def test_invalid_reports_are_refused(self):
         for bad in ({**report(), "escalationLevel": 4}, {**report(), "reason": "bored"},
                     {**report(), "x": 2}, {**report(), "extra": 1},
+                    {**report(), "deskAwaySeconds": 4},
                     report({"id": 0, "seconds": 0, "observedAt": 0})):
             with self.assertRaises(ValueError):
                 self.dashboard.report_companion(bad, NOON)
