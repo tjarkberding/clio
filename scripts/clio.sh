@@ -43,7 +43,10 @@ case "${1:-}" in
         [ -x "$PYTHON" ] || { echo "Python-Umgebung fehlt, siehe docs/pi-einrichtung.md"; exit 1; }
         [ -d "$ROOT/models" ] || { echo "Modelle fehlen in $ROOT/models, siehe docs/pi-einrichtung.md"; exit 1; }
         stop
-        run clio-dashboard "$PYTHON" -m clio.server
+        # Auch das Dashboard braucht im Demo-Modus verkürzte Zeiten.
+        DEMO_TIMES=0
+        [[ " $* " == *" --demo "* ]] && DEMO_TIMES=1
+        run clio-dashboard -E CLIO_DEMO_TIMES="$DEMO_TIMES" "$PYTHON" -m clio.server
         run clio-companion "$PYTHON" -m clio --dashboard-url "http://127.0.0.1:$PORT" "$@"
         sleep 3
         systemctl --user is-active "${UNITS[@]}" || { echo "Fehler, siehe: $0 logs"; exit 1; }

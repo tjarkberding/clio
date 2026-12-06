@@ -14,6 +14,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from ..companion_eyes import FACE_ART, EyePhase
+from . import break_coaching
+from .break_coaching import BreakCoaching
 from .voice_playback import VoicePlayback
 
 OBSERVATION_LIFETIME = 5
@@ -21,6 +23,7 @@ SAVE_INTERVAL = 15
 DISTRACTION_TOLERANCE = 10  # nur für Clients ohne Companion
 VOICE_THRESHOLD = 20  # nur für Clients ohne Companion
 VOICE_LEVEL = 2  # Eskalationsstufe der Ansage
+BREAK_PHASES = ("break", "longBreak")
 MAX_REPORTED_DISTRACTION = 24 * 60 * 60
 
 REASONS = ("absent", "head_turned", "phone", "eyes_closed", "gaze_away")
@@ -29,7 +32,7 @@ MAXIMUM_SETTINGS = {"rounds": 12, "breakMinutes": 60, "longBreakMinutes": 120}
 DEFAULT_SETTINGS = {
     "faceArt": "cat", "shootingMode": False, "silentMode": False, "active": True,
     "followFace": False, "focusMinutes": 25, "breakMinutes": 5, "longBreakMinutes": 15,
-    "rounds": 4,
+    "rounds": 4, "breakCoaching": True,
 }
 DEMO_MINUTES = (90, 120, 105, 135, 150, 0, 0)
 DEMO_SESSIONS = (3, 4, 3, 4, 5, 0, 0)
@@ -129,11 +132,14 @@ class Dashboard:
 
     def __init__(self, data_directory, demo: bool = False, audio_directory=Path(),
                  playback_device: str | None = None, companion_tracking: bool = False,
-                 speaker_switch_seconds: float = 0.0):
+                 speaker_switch_seconds: float = 0.0, short_times: bool = False):
         directory = Path(data_directory)
         directory.mkdir(parents=True, exist_ok=True)
         self._file = directory / "dashboard.json"
         self._demo = demo
+        self._short_times = short_times
+        self._coaching: BreakCoaching | None = None
+        self._last_suggestion: str | None = None
         self._companion_tracking = companion_tracking
         self._settings = dict(DEFAULT_SETTINGS)
         self._days: dict = {}
@@ -158,6 +164,7 @@ class Dashboard:
         with self._lock:
             self._advance(now)
             self._update_voice(now, False)
+            self._coach(now)
             self._maybe_persist(now)
             return self._state(now)
 
@@ -169,6 +176,7 @@ class Dashboard:
             if not updated["active"] or updated["silentMode"]:
                 self._playback.cancel_question()
             self._update_voice(now, False)
+            self._coach(now)
             self._dirty = True
             self._persist(now)
             return self._state(now)
@@ -197,6 +205,7 @@ class Dashboard:
                 self._transition(max(self._timer.accounted, now))
             else:
                 raise ValueError("Action must be start, stop, or skip.")
+            self._coach(now)
             self._dirty = True
             self._persist(now)
             return self._state(now)
@@ -226,6 +235,7 @@ class Dashboard:
                     started = now - (DISTRACTION_TOLERANCE if seconds is None else seconds)
                     self._distract_since(started)
             self._update_voice(now, True)
+            self._coach(now)
             self._maybe_persist(now)
             return self._state(now)
 
@@ -277,7 +287,7 @@ class Dashboard:
             live = current or (self._timer.phase == "idle" and learning is None
                                and eye_phase is not None)
             shown = eye_phase
-            if self._timer.phase in ("break", "longBreak") and eye_phase not in ("booting", "complete", "heart"):
+            if self._timer.phase in BREAK_PHASES and eye_phase not in ("booting", "complete", "heart"):
                 shown = "chill"
             self._detection = _Detection(present, reason if live else None,
                                          interruption if live else 0, level if live else 0, shown)
@@ -286,6 +296,9 @@ class Dashboard:
             if distracted:
                 self._distract_since(now - self._detection.interruption)
             self._update_voice(now, True)
+            if self._timer.phase in BREAK_PHASES and self._coaching:
+                self._coaching.see(present, now)
+            self._coach(now)
             self._maybe_persist(now)
             return {"tracking": self._companion_tracking, "active": self._settings["active"],
                     "block": self._active_block()}
@@ -367,9 +380,36 @@ class Dashboard:
                 absent = self._detection.reason == "absent"
             else:
                 absent = observation.face is None
-            self._cue = "return-to-desk" if absent else "refocus"
-            self._voice_sequence += 1
-            self._playback.play(self._cue)
+            self._say("return-to-desk" if absent else "refocus")
+
+    def _coach(self, now: int) -> None:
+        """Pausen-Coaching: spielt den nächsten fälligen Hinweis oder lässt ihn verfallen."""
+        if self._timer.phase not in BREAK_PHASES or not self._coaching:
+            return
+        settings = self._settings
+        muted = (not settings["active"] or settings["silentMode"]
+                 or not settings["breakCoaching"])
+        if muted and self._cue in break_coaching.CUES:
+            self._cue = None
+            self._playback.stop_reminder()
+        dropped = muted or self._playback.asking()  # eine Frage hat Vorrang
+        if not dropped and self._playback.playing():
+            return  # nach dem laufenden Clip
+        away = bool(self._detection and self._detection.present is False
+                    and self._observation
+                    and now < self._observation.time + OBSERVATION_LIFETIME)
+        cue = self._coaching.due(now, away, self._last_suggestion)
+        if cue is None or dropped:
+            return
+        if cue in break_coaching.SUGGESTIONS:
+            self._last_suggestion = cue
+            self._dirty = True
+        self._say(cue)
+
+    def _say(self, cue: str) -> None:
+        self._cue = cue
+        self._voice_sequence += 1
+        self._playback.play(cue)
 
     # Timer und Blöcke
 
@@ -405,7 +445,13 @@ class Dashboard:
             return
         timer.started = timer.accounted = now
         timer.counted = False
+        self._coaching = self._new_coaching() if timer.phase in BREAK_PHASES else None
         self._start_measured_block()
+
+    def _new_coaching(self) -> BreakCoaching:
+        timer = self._timer
+        return BreakCoaching(timer.started, timer.duration, timer.phase == "longBreak",
+                             self._short_times)
 
     def _start_measured_block(self) -> None:
         timer = self._timer
@@ -517,6 +563,7 @@ class Dashboard:
         self._days = saved["days"]
         self._measured_blocks = saved.get("measuredBlocks", {})
         self._last_block_id = saved.get("lastBlockId", 0)
+        self._last_suggestion = saved.get("lastSuggestion")
         timer = saved["timer"]
         if timer["phase"] == "idle":
             return
@@ -531,12 +578,15 @@ class Dashboard:
                 or not loaded.started <= loaded.accounted <= loaded.started + loaded.duration
                 or not 1 <= loaded.round <= loaded.cycle["rounds"]):
             raise RuntimeError("Saved timer is invalid.")
+        if loaded.phase in BREAK_PHASES:
+            self._coaching = self._new_coaching()
+            self._coaching.resume()
 
     def _persist(self, now: int) -> None:
         saved = {
             "settings": self._settings, "days": self._days,
             "measuredBlocks": self._measured_blocks, "lastBlockId": self._last_block_id,
-            "timer": asdict(self._timer),
+            "timer": asdict(self._timer), "lastSuggestion": self._last_suggestion,
         }
         temporary = self._file.with_name(self._file.name + ".tmp")
         temporary.write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8")

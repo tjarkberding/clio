@@ -41,6 +41,7 @@ Im Dashboard **Start focus** drücken und dabei 3 Sekunden in die Arbeitsrichtun
 | böse Companion-Augen | 10 s | 5 s |
 | Ansage (nur mit Lautsprecher) | 20 s | 10 s |
 | rotes Licht | 40 s | 20 s |
+| Vorwarnung vor Pausenende | 60 s | 10 s |
 
 Länge von Lernblock und Pause stellst du im Dashboard unter *Pomodoro* ein, auch bei `--demo`.
 

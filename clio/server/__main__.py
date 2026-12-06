@@ -62,7 +62,8 @@ def main() -> None:
         if enabled("CLIO_WAKE_WORD"):
             switch_seconds = float(environment("CLIO_SPEAKER_SWITCH_SECONDS", "2.5"))
         dashboard = Dashboard(environment("CLIO_DATA_DIR", "data"), enabled("CLIO_DEMO"),
-                              public / "audio", device, tracking == "companion", switch_seconds)
+                              public / "audio", device, tracking == "companion", switch_seconds,
+                              enabled("CLIO_DEMO_TIMES"))
         server = create_server(dashboard, public, host, port)
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         sys.exit(str(error))

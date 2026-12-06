@@ -177,6 +177,19 @@ class VoicePlaybackTest(unittest.TestCase):
         self.playback.play("refocus")
         self.assertEqual(self.popen.call_count, 1)
 
+    def test_a_new_clip_follows_a_stopped_one_at_once(self):
+        player = self.popen.return_value
+
+        def ended(timeout):
+            player.poll.return_value = -15
+
+        player.wait.side_effect = ended
+        self.playback.play("refocus")
+        self.playback.stop_reminder()
+        self.playback.play("meow")
+
+        self.assertEqual(self.popen.call_count, 2)
+
     def test_waits_for_the_speaker_while_the_microphone_is_open(self):
         playback = VoicePlayback(self.directory, "default", 2.5)
         playback.set_microphone_open(True)

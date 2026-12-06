@@ -117,6 +117,165 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(dashboard.state(NOON + 600)["stats"]["todaySeconds"], 600)
 
 
+BREAK = NOON + 25 * 60  # Beginn der ersten Pause, sie dauert 5 Minuten
+SUGGESTIONS = {"break-stretch", "break-water", "break-eyes"}
+
+
+class BreakCoachingTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.data = directory.name
+        self.dashboard = Dashboard(self.data, companion_tracking=True)
+
+    def start(self, **settings):
+        if settings:
+            self.dashboard.set_settings(settings, NOON)
+        self.dashboard.timer_command({"action": "start"}, NOON)
+
+    def voice(self, now):
+        return self.dashboard.state(now)["voice"]
+
+    def skip(self, now):
+        return self.dashboard.timer_command({"action": "skip"}, now)["voice"]
+
+    def test_a_break_begins_with_a_suggestion_never_the_same_twice_in_a_row(self):
+        self.start(rounds=12)
+        self.assertIsNone(self.voice(BREAK - 1)["cue"])
+        heard = [self.voice(BREAK)["cue"]]
+        self.assertEqual(self.voice(BREAK + 1)["sequence"], 1)
+        now = BREAK + 1
+        for _ in range(10):
+            self.skip(now + 1)
+            now += 2
+            heard.append(self.skip(now)["cue"])
+
+        self.assertLessEqual(set(heard), SUGGESTIONS)
+        self.assertTrue(all(first != second for first, second in zip(heard, heard[1:])), heard)
+
+    def test_the_long_break_has_its_own_clip(self):
+        self.start(rounds=1)
+
+        self.assertEqual(self.voice(BREAK)["cue"], "long-break")
+
+    def test_one_minute_before_the_end_a_warning_comes_once(self):
+        self.start()
+        self.voice(BREAK)
+        self.assertIn(self.voice(BREAK + 239)["cue"], SUGGESTIONS)
+
+        self.assertEqual(self.voice(BREAK + 240), self.voice(BREAK + 241))
+        self.assertEqual(self.voice(BREAK + 241)["cue"], "break-ending")
+        self.assertEqual(self.voice(BREAK + 241)["sequence"], 2)
+
+    def test_a_short_break_has_no_warning_and_demo_times_warn_later(self):
+        for short_times, minutes, warned_at in (
+                (False, 1, None), (False, 2, 60), (True, 1, 50)):
+            dashboard = Dashboard(f"{self.data}/{short_times}{minutes}",
+                                  short_times=short_times)
+            dashboard.set_settings({"breakMinutes": minutes}, NOON)
+            dashboard.timer_command({"action": "start"}, NOON)
+            heard = {}
+            for second in range(minutes * 60):
+                cue = dashboard.state(BREAK + second)["voice"]["cue"]
+                heard.setdefault(cue, second)
+
+            self.assertEqual(heard.get("break-ending"), warned_at, (short_times, minutes))
+
+    def sit(self, presence, **settings):
+        """Eine Pause mit einer Meldung je Sekunde; liefert, wann welcher Clip kam."""
+        self.start(**settings)
+        heard = []
+        for second in range(5 * 60):
+            seen = {**report(eye_phase="chill"), "present": presence(second)}
+            self.dashboard.report_companion(seen, BREAK + second)
+            voice = self.voice(BREAK + second)
+            if voice["sequence"] > len(heard):
+                heard.append((second, voice["cue"]))
+        return {cue: second for second, cue in heard}, len(heard)
+
+    def test_sitting_through_the_first_half_earns_one_nudge(self):
+        heard, count = self.sit(lambda second: not 40 <= second < 43)  # 3 s Lücke
+
+        self.assertEqual(heard["break-stand-up"], 150)
+        self.assertEqual(count, 3)
+
+    def test_who_got_up_hears_no_nudge(self):
+        heard, _ = self.sit(lambda second: not 40 <= second < 45)
+
+        self.assertNotIn("break-stand-up", heard)
+        self.assertIn("break-ending", heard)
+
+    def test_the_nudge_waits_for_no_gap_in_the_reports(self):
+        self.start()
+        for second in (*range(60), *range(90, 151)):
+            self.dashboard.report_companion(report(eye_phase="chill"), BREAK + second)
+
+        self.assertIn(self.voice(BREAK + 150)["cue"], SUGGESTIONS)
+
+    def test_without_a_companion_only_the_nudge_is_missing(self):
+        self.start()
+        cues = {self.voice(BREAK + second)["cue"] for second in range(5 * 60)}
+
+        self.assertEqual(len(cues - SUGGESTIONS), 1, cues)
+        self.assertIn("break-ending", cues)
+
+    def test_who_already_left_hears_no_suggestion(self):
+        self.start()
+        gone = {**report(self.learning(BREAK - 1)), "present": False}
+        self.dashboard.report_companion(gone, BREAK - 1)
+
+        self.assertIsNone(self.voice(BREAK)["cue"])
+
+    def learning(self, now):
+        return {"id": 1, "seconds": 1000, "observedAt": now * 1000}
+
+    def test_silent_inactive_or_switched_off_nothing_is_said(self):
+        for number, setting in enumerate(
+                ({"silentMode": True}, {"active": False}, {"breakCoaching": False})):
+            self.dashboard = Dashboard(f"{self.data}/{number}", companion_tracking=True)
+            heard, count = self.sit(lambda second: True, **setting)
+
+            self.assertEqual(count, 0, (setting, heard))
+
+    def test_switching_the_coaching_off_withdraws_the_hint(self):
+        self.start()
+        self.voice(BREAK)
+
+        state = self.dashboard.set_settings({"breakCoaching": False}, BREAK + 1)
+        self.assertIsNone(state["voice"]["cue"])
+        self.dashboard.set_settings({"breakCoaching": True}, BREAK + 2)
+        self.assertIsNone(self.voice(BREAK + 3)["cue"])
+
+    def test_a_spoken_question_takes_precedence(self):
+        self.dashboard = Dashboard(self.data, playback_device="default")
+        self.start()
+        self.assertTrue(self.dashboard.begin_voice_question())
+        self.assertIsNone(self.voice(BREAK)["cue"])
+        self.dashboard.end_voice_question(False)
+
+        self.assertIsNone(self.voice(BREAK + 1)["cue"])
+
+    def test_the_coaching_leaves_learning_time_and_escalation_alone(self):
+        self.start()
+        self.dashboard.report_companion(report(self.learning(BREAK - 1)), BREAK - 1)
+        for second in range(151):
+            self.dashboard.report_companion(report(eye_phase="chill"), BREAK + second)
+
+        state = self.dashboard.state(BREAK + 150)
+        self.assertEqual(state["voice"]["cue"], "break-stand-up")
+        self.assertEqual(state["stats"]["todaySeconds"], 1000)
+        self.assertEqual(state["device"]["detection"]["escalationLevel"], 0)
+
+    def test_a_restart_during_a_break_keeps_only_the_warning(self):
+        self.start()
+        self.voice(BREAK)
+        self.dashboard.set_settings({}, BREAK + 20)
+        self.dashboard = Dashboard(self.data, companion_tracking=True)
+
+        self.assertIsNone(self.voice(BREAK + 30)["cue"])
+        self.assertEqual(self.voice(BREAK + 240)["cue"], "break-ending")
+
+
 class HttpTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
