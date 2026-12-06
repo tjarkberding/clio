@@ -73,6 +73,23 @@ class DashboardTest(unittest.TestCase):
         self.dashboard.set_settings({"faceArt": "pixel", "focusMinutes": 1}, NOON)
         self.assertEqual(Dashboard(self.data).state(NOON)["settings"]["faceArt"], "pixel")
 
+    def test_settings_of_a_newer_version_are_ignored_but_kept(self):
+        self.start()
+        file = Path(self.data) / "dashboard.json"
+        saved = json.loads(file.read_text(encoding="utf-8"))
+        saved["settings"]["wakePhrase"] = saved["timer"]["cycle"]["wakePhrase"] = "hey clio"
+        file.write_text(json.dumps(saved), encoding="utf-8")
+
+        dashboard = Dashboard(self.data, companion_tracking=True)
+        self.assertNotIn("wakePhrase", dashboard.state(NOON + 60)["settings"])
+        self.assertEqual(dashboard.state(NOON + 60)["timer"]["phase"], "focus")
+        dashboard.set_settings({"faceArt": "pixel"}, NOON + 61)
+
+        settings = json.loads(file.read_text(encoding="utf-8"))["settings"]
+        self.assertEqual((settings["wakePhrase"], settings["faceArt"]), ("hey clio", "pixel"))
+        with self.assertRaises(ValueError):  # von außen bleibt Unbekanntes abgewiesen
+            dashboard.set_settings({"wakePhrase": "hallo"}, NOON + 62)
+
     def test_a_running_timer_survives_a_restart(self):
         self.start()
         timer = Dashboard(self.data, companion_tracking=True).state(NOON + 60)["timer"]
