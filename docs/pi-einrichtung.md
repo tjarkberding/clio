@@ -297,9 +297,9 @@ pw-cli -m load-module libpipewire-module-echo-cancel '{
 
 ## RoArm-Fahne
 
-Die Fahne ist ein sichtbarer Hinweis zum Weiterarbeiten. Sie ist der einzige Aufsatz am stationären RoArm-M2-S. Den Aufbau von Hand ausrichten. Clio steuert nur das Ellenbogengelenk über zwei feste Positionen. Kamerapositionen dienen weiterhin der Blickanimation auf den Displays.
+Die Fahne ist ein sichtbarer Hinweis zum Weiterarbeiten. Die Halterung dreht sich um die Y-Achse. Ein zweiter Motor hebt und senkt die Fahne am Ende der Halterung. Vor dem Start die Halterung von Hand ausrichten. Clio steuert die Hubbewegung über zwei feste Positionen. Die Gesichtserkennung liefert die Position für die Augenanimation auf den Displays.
 
-Vor dem Start den USB-Port und die beiden absoluten Ellenbogenwinkel am Aufbau ermitteln. Die Winkel liegen zwischen 0° und 180°, der Hub beträgt höchstens 60°. Beim Öffnen des USB-Ports kann die Firmware den Arm in seine Startposition bewegen. [Waveshare-Gelenkbefehle](https://www.waveshare.com/wiki/RoArm-M2-S_Robotic_Arm_Control)
+Vor dem Start den USB-Port und die beiden absoluten Winkel des Hubmotors am Aufbau ermitteln. Die Winkel liegen zwischen 0° und 180°, der Hub beträgt höchstens 60°. Beim Öffnen des USB-Ports kann die Firmware den Aufbau in seine Startposition bewegen. [Waveshare-Gelenkbefehle](https://www.waveshare.com/wiki/RoArm-M2-S_Robotic_Arm_Control)
 
 In der Pi-Python-Umgebung `python -m pip install -r requirements-roarm.txt` ausführen. Beim Start den ermittelten Port und die zwei Winkel in Grad übergeben.
 

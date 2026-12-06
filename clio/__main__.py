@@ -45,9 +45,9 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
     parser.add_argument("--dashboard-url", default=os.environ.get("CLIO_DASHBOARD_URL"),
                         help="Dashboard-URL, z. B. http://127.0.0.1:8080")
-    parser.add_argument("--roarm-flag-port", help="USB-Port des stationären RoArm-Fahnenhalters")
-    parser.add_argument("--roarm-flag-rest-deg", type=float, help="Ellenbogenwinkel bei gesenkter Fahne")
-    parser.add_argument("--roarm-flag-up-deg", type=float, help="Ellenbogenwinkel bei gehobener Fahne")
+    parser.add_argument("--roarm-flag-port", help="USB-Port des Fahnenhalters")
+    parser.add_argument("--roarm-flag-rest-deg", type=float, help="Motorwinkel bei gesenkter Fahne")
+    parser.add_argument("--roarm-flag-up-deg", type=float, help="Motorwinkel bei gehobener Fahne")
     parser.add_argument(
         "--phone-every",
         type=positive_int,

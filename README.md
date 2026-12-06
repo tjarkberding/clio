@@ -6,7 +6,7 @@ Run the dashboard with Docker Compose on a development machine or a Raspberry Pi
 docker compose up --build -d
 ```
 
-Open [Clio on this computer](http://127.0.0.1:8080). The home page shows the current week's focus time, the timer, and a 3D model of Clio that you can turn with the mouse (it glides back after a second). The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, shooting mode, and the wake phrase, and lets you preview every eye state. **Stats** shows the daily breakdown, week by week. **Focus** runs and configures focus sessions and breaks.
+Open [Clio on this computer](http://127.0.0.1:8080). The home page shows the current week's focus time, the timer, and a 3D model of Clio that you can turn with the mouse (it glides back after a second). The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, and the wake phrase, and lets you preview every eye state. **Stats** shows the daily breakdown, week by week. **Focus** runs and configures focus sessions and breaks.
 
 Without Docker, run `python -m clio.server` from the project directory. It needs no extra packages and uses the timer-based preview unless `CLIO_TRACKING=companion` is set. Spoken questions also need `pip install -r requirements-voice.txt`.
 
@@ -83,7 +83,7 @@ python -m clio --dashboard-url http://127.0.0.1:8080
 
 On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. Spoken reminders play on the Pi's default audio output unless you set `CLIO_LOCAL_AUDIO=0`, and the red LED on GPIO 17 lights up at the third escalation level ([hardware setup](docs/pi-einrichtung.md#rotes-licht)). `scripts/clio.sh stop`, `status` and `logs` manage them. Step-by-step instructions (German): [docs/starten.md](docs/starten.md). The services last until you stop them or reboot the Pi.
 
-For the stationary RoArm flag setup, enable the flag on the Companion with its USB port and calibrated elbow positions. Clio raises the flag once per angry episode and lowers it when the episode ends. [RoArm flag setup](docs/pi-einrichtung.md#roarm-fahne)
+The flag mount rotates around the Y axis and has a separate motor to raise and lower the flag. The Companion controls the lift using two calibrated positions. Clio raises the flag once per angry episode and lowers it when the episode ends. [Flag mount setup](docs/pi-einrichtung.md#roarm-fahne)
 
 Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they differ from the defaults. You can also set `CLIO_DASHBOARD_URL` in the Companion's environment. Running `python -m clio` without a dashboard URL keeps the standalone hardware test.
 

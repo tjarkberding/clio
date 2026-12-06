@@ -1,4 +1,4 @@
-"""Ausgabe für eine stationäre Fahne am RoArm-Ellenbogen."""
+"""Steuert die Hubbewegung des Fahnenhalters."""
 
 import json
 import logging
