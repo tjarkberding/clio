@@ -2,6 +2,7 @@
 
 import io
 import json
+import struct
 import tempfile
 import threading
 import time
@@ -16,7 +17,7 @@ from urllib.request import Request, urlopen
 from clio.dashboard_link import DashboardLink
 from clio.learning import Settings
 from clio.server.dashboard import Conflict, Dashboard
-from clio.server.persona_audio import CLIPS
+from clio.server.persona_audio import CLIPS, _mono_pcm
 from clio.server.web import RequestHandler, create_server
 
 NOON = int(datetime(2026, 12, 2, 12).timestamp())  # Mittwoch
@@ -27,6 +28,17 @@ def report(learning=None, reason=None, level=0, interruption=0, eye_phase="atten
     return {"x": 0.1, "y": -0.2, "present": True, "reason": reason,
             "interruptionSeconds": interruption, "escalationLevel": level,
             "eyePhase": eye_phase, "learning": learning}
+
+
+class PersonaAudioFormatTest(unittest.TestCase):
+    def test_downmixes_the_provider_stereo_meow_without_changing_its_length(self):
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as clip:
+            clip.setparams((2, 2, 24000, 0, "NONE", "not compressed"))
+            clip.writeframes(struct.pack("<hhhh", 300, 100, -500, 300))
+        self.assertEqual(_mono_pcm(buffer.getvalue()), struct.pack("<hh", 200, -100))
+        with self.assertRaises((ValueError, wave.Error)):
+            _mono_pcm(buffer.getvalue()[:-2])
 
 
 class DashboardTest(unittest.TestCase):

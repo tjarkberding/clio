@@ -1,11 +1,13 @@
 """Generate and store a complete set of Clio's reminder clips."""
 
+import io
 import json
 import re
 import sys
 import threading
 import wave
 from pathlib import Path
+from struct import iter_unpack, pack
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -16,7 +18,8 @@ from .realtime_voice import _NoRedirect
 from .voice_playback import ANSWER_RATE
 
 CLIPS = ("refocus", "return-to-desk", "meow")
-MAX_PCM_BYTES = ANSWER_RATE * 2 * 15
+MAX_AUDIO_FRAMES = ANSWER_RATE * 15
+MAX_WAV_BYTES = MAX_AUDIO_FRAMES * 4 + 4096
 
 
 class ElevenLabsPhrases:
@@ -52,13 +55,13 @@ class ElevenLabsPhrases:
 
     @staticmethod
     def _generate(endpoint, payload, key) -> bytes:
-        request = Request(f"https://api.elevenlabs.io/v1/{endpoint}?output_format=pcm_{ANSWER_RATE}",
+        request = Request(f"https://api.elevenlabs.io/v1/{endpoint}?output_format=wav_{ANSWER_RATE}",
                           data=json.dumps(payload).encode(),
                           headers={"xi-api-key": key, "Content-Type": "application/json"},
                           method="POST")
         try:
             with build_opener(_NoRedirect).open(request, timeout=15) as response:
-                pcm = response.read(MAX_PCM_BYTES + 1)
+                audio = response.read(MAX_WAV_BYTES + 1)
         except HTTPError as error:
             with error:
                 if error.code in (401, 403):
@@ -68,9 +71,26 @@ class ElevenLabsPhrases:
                 raise RuntimeError(f"ElevenLabs returned HTTP {error.code}. Save again to retry.") from None
         except OSError:
             raise RuntimeError("Could not reach ElevenLabs. Save again to retry.") from None
-        if not pcm or len(pcm) % 2 or len(pcm) > MAX_PCM_BYTES:
-            raise RuntimeError("ElevenLabs returned invalid audio. Save again to retry.")
+        try:
+            return _mono_pcm(audio)
+        except (ValueError, wave.Error, EOFError):
+            raise RuntimeError("ElevenLabs returned invalid audio. Save again to retry.") from None
+
+
+def _mono_pcm(audio: bytes) -> bytes:
+    if len(audio) > MAX_WAV_BYTES:
+        raise ValueError("WAV exceeds the size limit.")
+    with wave.open(io.BytesIO(audio), "rb") as wav:
+        channels, width, rate, frames, _, _ = wav.getparams()
+        if channels not in (1, 2) or width != 2 or rate != ANSWER_RATE or not 0 < frames <= MAX_AUDIO_FRAMES:
+            raise ValueError("Unexpected WAV format.")
+        pcm = wav.readframes(frames)
+    if len(pcm) != frames * channels * width:
+        raise ValueError("Incomplete WAV data.")
+    if channels == 1:
         return pcm
+    # ElevenLabs Sound Effects returns stereo, while speech and aplay use one channel.
+    return b"".join(pack("<h", (left + right) // 2) for left, right in iter_unpack("<hh", pcm))
 
 
 class PersonaAudio:
