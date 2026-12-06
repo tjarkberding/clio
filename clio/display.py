@@ -41,7 +41,8 @@ def open_display() -> Iterator[Callable[[bytes, bytes], None]]:
     )
 
     def show(left_frame: bytes, right_frame: bytes) -> None:
-        for device, frame in ((left, left_frame), (right, right_frame)):
+        # Die Bildschirme sind in der Box vertauscht eingebaut.
+        for device, frame in ((left, right_frame), (right, left_frame)):
             device.display(Image.frombytes("RGB", SIZE, frame))
 
     yield show
