@@ -14,8 +14,8 @@ import numpy as np
 
 SIZE = (640, 480)
 FPS = 15
-# Die Kamera steht wegen des Kabels auf dem Kopf.
-UPSIDE_DOWN = True
+# Die Kamera sitzt in der Box aufrecht; sonst hier True setzen, dann wird das Bild um 180 Grad gedreht.
+UPSIDE_DOWN = False
 TIMEOUT = timedelta(seconds=5)
 
 
