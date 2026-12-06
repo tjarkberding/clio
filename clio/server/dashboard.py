@@ -18,7 +18,7 @@ from uuid import uuid4
 from ..companion_eyes import FACE_ART, EyePhase
 from . import break_coaching
 from .break_coaching import BreakCoaching
-from .persona_audio import CLIPS, PersonaAudio
+from .persona_audio import CLIPS, DEFAULT_SPEECH_VOICE, SPEECH_VOICES, PersonaAudio
 from .voice_playback import VoicePlayback
 
 OBSERVATION_LIFETIME = 5
@@ -28,6 +28,7 @@ VOICE_THRESHOLD = 20  # nur für Clients ohne Companion
 VOICE_LEVEL = 2  # Eskalationsstufe der Ansage
 BREAK_PHASES = ("break", "longBreak")
 DESK_REMINDER_SECONDS = 4
+TIMER_CUE_SECONDS = 5
 MAX_REPORTED_DISTRACTION = 24 * 60 * 60
 
 REASONS = ("absent", "head_turned", "phone", "eyes_closed", "gaze_away")
@@ -37,6 +38,7 @@ DEFAULT_SETTINGS = {
     "faceArt": "cat", "shootingMode": False, "silentMode": False, "active": True,
     "followFace": False, "focusMinutes": 25, "breakMinutes": 5, "longBreakMinutes": 15,
     "rounds": 4, "breakCoaching": True, "wakePhrase": "hey clio", "persona": "",
+    "speechVoice": DEFAULT_SPEECH_VOICE,
 }
 WAKE_PHRASE = re.compile(r"[a-z']+( [a-z']+){0,3}")
 MAX_PAST_WEEKS = 520
@@ -113,6 +115,9 @@ def merged_settings(current: dict, patch) -> dict:
             if not isinstance(value, str) or len(value) > MAX_PERSONA:
                 raise ValueError(f"persona must be text of at most {MAX_PERSONA} characters.")
             value = " ".join(value.split())
+        elif key == "speechVoice":
+            if not isinstance(value, str) or value not in SPEECH_VOICES:
+                raise ValueError("Choose Jade or Darian as Clio’s voice.")
         elif key == "wakePhrase":
             value = " ".join(value.lower().split()) if isinstance(value, str) else value
             if not isinstance(value, str) or not WAKE_PHRASE.fullmatch(value) or len(value) > 40:
@@ -177,6 +182,7 @@ class Dashboard:
         self._distraction: _Distraction | None = None
         self._cue: str | None = None
         self._voice_sequence = 0
+        self._timer_cue: tuple[str, str, int] | None = None
         self._question_status: str | None = None
         self._prepared_preview: tuple[str, bytes] | None = None
         self._phrases = PersonaAudio(directory, audio_directory, phrase_generator)
@@ -186,7 +192,7 @@ class Dashboard:
         self._last_saved = 0
         self._lock = threading.Lock()
         self._load()
-        self._phrases.update(self._settings["persona"], resume=True)
+        self._phrases.update(self._settings["persona"], self._settings["speechVoice"], resume=True)
 
     # Befehle und Abfragen
 
@@ -216,13 +222,15 @@ class Dashboard:
             if self._muted():
                 self._playback.cancel_question()
                 self._playback.stop_preview()
+                self._playback.stop_reminder()
+                self._timer_cue = None
                 self._prepared_preview = None
             self._update_voice(now, False)
             self._coach(now)
             self._dirty = True
             self._persist(now)
-            if "persona" in patch:
-                self._phrases.update(updated["persona"])
+            if "persona" in patch or "speechVoice" in patch:
+                self._phrases.update(updated["persona"], updated["speechVoice"])
             return self._state(now)
 
     def timer_command(self, command, now: int) -> dict:
@@ -239,10 +247,12 @@ class Dashboard:
                 self._timer = Timer("focus", now, now, self._settings["focusMinutes"] * 60, 1,
                                     cycle=dict(self._settings))
                 self._start_measured_block()
+                self._say_timer_cue("focus-start", now)
             elif action == "stop":
                 self._close_measured_block(now)
                 self._timer = Timer()
                 self._reset_voice()
+                self._timer_cue = None
             elif action == "skip":
                 if self._timer.phase == "idle":
                     raise Conflict("Start a focus cycle first.")
@@ -360,16 +370,16 @@ class Dashboard:
     # Stimme
 
     def preview_phrase(self, request, now: int) -> dict | bytes:
-        if (not isinstance(request, dict) or set(request) != {"clip", "persona"}
+        if (not isinstance(request, dict) or set(request) not in ({"clip", "persona"}, {"clip", "persona", "speechVoice"})
                 or request["clip"] not in CLIPS):
             raise ValueError("Select a Clio preview clip.")
-        persona = merged_settings(DEFAULT_SETTINGS, {"persona": request["persona"]})["persona"]
         with self._lock:
+            preferences = merged_settings(self._settings, {key: value for key, value in request.items() if key != "clip"})
             if not self._settings["active"] or self._settings["silentMode"]:
                 raise Conflict("Activate Clio and turn off Silent mode to listen.")
         started = time.monotonic()
         try:
-            audio = self._phrases.preview(request["clip"], persona)
+            audio = self._phrases.preview(request["clip"], preferences["persona"], preferences["speechVoice"])
         except RuntimeError as error:
             raise Conflict(str(error)) from None
         with self._lock:
@@ -529,6 +539,10 @@ class Dashboard:
 
     # Timer und Blöcke
 
+    def _say_timer_cue(self, clip: str, now: int) -> None:
+        if not self._muted() and self._playback.play(clip):
+            self._timer_cue = (clip, uuid4().hex, now)
+
     def _advance(self, now: int) -> None:
         self._start_measured_block()
         while self._timer.phase != "idle" and now >= self._timer.accounted:
@@ -541,12 +555,14 @@ class Dashboard:
             timer.accounted = until
             if until != end:
                 break
-            self._transition(end)
+            self._transition(end, announce=now - end < TIMER_CUE_SECONDS)
             self._dirty = True
 
-    def _transition(self, now: int) -> None:
+    def _transition(self, now: int, *, announce=True) -> None:
         self._reset_voice()
+        self._timer_cue = None
         timer = self._timer
+        cue = "focus-complete" if timer.phase == "focus" else "focus-resume"
         if timer.phase == "focus":
             self._close_measured_block(now)
             long_break = timer.round >= timer.cycle["rounds"]
@@ -558,11 +574,12 @@ class Dashboard:
             timer.round += 1
         else:
             self._timer = Timer()
-            return
         timer.started = timer.accounted = now
         timer.counted = False
         self._coaching = self._new_coaching() if timer.phase in BREAK_PHASES else None
         self._start_measured_block()
+        if announce:
+            self._say_timer_cue(cue, now)
 
     def _new_coaching(self) -> BreakCoaching:
         timer = self._timer
@@ -661,6 +678,11 @@ class Dashboard:
             shown = {"present": detection.present, "reason": detection.reason,
                      "interruptionSeconds": detection.interruption,
                      "escalationLevel": detection.level, "eyePhase": detection.eye_phase}
+        timer_cue = None
+        if self._timer_cue:
+            clip, cue_id, started = self._timer_cue
+            if now - started < TIMER_CUE_SECONDS:
+                timer_cue = {"clip": clip, "id": cue_id}
         return copy.deepcopy({
             "settings": settings,
             "timer": {"phase": timer.phase, "remainingSeconds": remaining,
@@ -669,6 +691,7 @@ class Dashboard:
             "device": {"connected": connected, "face": face,
                        "tracking": self._companion_tracking, "detection": shown},
             "voice": {"cue": self._cue, "sequence": self._voice_sequence,
+                      "timerCue": timer_cue,
                       "localPlayback": self._playback.enabled,
                       "previewId": self._playback.preview_id(),
                       "question": self._question_status, "phrases": self._phrases.state(),

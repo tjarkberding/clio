@@ -72,8 +72,7 @@ def main() -> None:
         if enabled("CLIO_WAKE_WORD"):
             switch_seconds = float(environment("CLIO_SPEAKER_SWITCH_SECONDS", "2.5"))
         key_file = environment("CLIO_ELEVENLABS_KEY_FILE", KEY_FILE)
-        voice_id = environment("CLIO_ELEVENLABS_VOICE_ID", DEFAULT_VOICE_ID)
-        phrases = ElevenLabsPhrases(lambda: read_api_key(key_file), voice_id) if Path(key_file).is_file() else None
+        phrases = ElevenLabsPhrases(lambda: read_api_key(key_file)) if Path(key_file).is_file() else None
         dashboard = Dashboard(environment("CLIO_DATA_DIR", "data"), enabled("CLIO_DEMO"),
                               public / "audio", device, tracking == "companion", switch_seconds,
                               enabled("CLIO_DEMO_TIMES"),
