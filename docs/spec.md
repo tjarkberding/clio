@@ -96,7 +96,7 @@ Abwesenheit, Kopfdrehung und Handy zuerst, dann Lidschluss, zuletzt Blickrichtun
 ## Out of Scope
 
 - Erkennung über Kopfhörer
-- Petting
+- Papierkugel-Kanone und Petting
 - Alles, was am Laptop passiert (zum Beispiel YouTube zählt als Lernzeit)
 - Live erzeugte Ansagen
 - Kamerabild im Dashboard

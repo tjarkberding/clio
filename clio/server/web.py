@@ -9,7 +9,6 @@ from urllib.parse import parse_qs, urlsplit
 
 from .dashboard import Conflict, Dashboard
 from .persona_audio import CLIPS
-from .roarm_usb import usb_status
 
 MAX_PAYLOAD = 4096
 PHRASE_PATHS = {f"/audio/{clip}.wav": clip for clip in CLIPS}
@@ -44,8 +43,6 @@ class RequestHandler(SimpleHTTPRequestHandler):
             self._json({"status": "ok"})
         elif path == "/api/state":
             self._handle(lambda: self._dashboard.state(int(time.time()), self._week()))
-        elif path == "/api/roarm/usb":
-            self._handle(usb_status)
         else:
             super().do_GET()
 

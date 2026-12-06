@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Your Clio companion, stats, and focus dashboard.">
   <title>Clio · Focus companion</title>
-  <link rel="stylesheet" href="/styles.css?v=33">
+  <link rel="stylesheet" href="/styles.css?v=31">
   <script src="/vendor/three-bundle.js?v=1" defer></script>
   <script src="/model.js?v=7" defer></script>
-  <script src="/app.js?v=27" defer></script>
+  <script src="/app.js?v=23" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -71,7 +71,7 @@
             <label class="control"><span><strong>Follow face with eyes</strong><small>The eyes track you, on the display and here.</small></span><input type="checkbox" role="switch" data-setting="followFace" disabled></label>
             <label class="control"><span><strong>Silent mode</strong><small>Reminders stay visual, and the microphone closes.</small></span><input type="checkbox" role="switch" data-setting="silentMode" disabled></label>
             <label class="control"><span><strong>Break coaching</strong><small>Suggest what to do in a break and call you back before it ends.</small></span><input type="checkbox" role="switch" data-setting="breakCoaching" disabled></label>
-            <div class="control usb-check"><span><strong>Flag controller</strong><small id="roarm-status" role="status">Check the flag controller’s USB connection.</small></span><button type="button" class="button" id="roarm-check" disabled>Check USB</button></div>
+            <label class="control"><span><strong>Shooting mode</strong><small>Nudges you with a paper ball.</small></span><input type="checkbox" role="switch" data-setting="shootingMode" disabled></label>
           </div>
           <form class="wake" id="wake-form" novalidate>
             <label for="wake-phrase"><strong>Wake phrase</strong><small>What Clio listens for.</small></label>
@@ -82,12 +82,7 @@
             <p class="subtle wake-status" id="voice-question" role="status"></p>
           </form>
           <form class="persona" id="persona-form" novalidate>
-            <label for="speech-voice"><strong>Voice</strong></label>
-            <select id="speech-voice" name="speechVoice" disabled>
-              <option value="jade">Jade · Upbeat</option>
-              <option value="darian">Darian · Warm</option>
-            </select>
-            <label for="persona-text"><strong>Persona</strong><small>Guide the mood and delivery. Try both voices with the same persona using the Play buttons.</small></label>
+            <label for="persona-text"><strong>Persona</strong><small>Describe how Clio should sound. Play a preview to try the draft, then save it for live replies and reminders.</small></label>
             <textarea id="persona-text" name="persona" rows="4" maxlength="500" spellcheck="true" placeholder="A cheeky cat who teases me when I slack off, but cheers loudly when I finish a block." disabled></textarea>
             <div class="persona-row"><span class="subtle persona-count" id="persona-count" aria-live="off">0 / 500</span><button type="submit" class="button" disabled>Save</button></div>
             <p class="subtle phrases-note" id="phrase-status" role="status"></p>
@@ -95,11 +90,6 @@
               <button type="button" class="phrase" data-phrase="refocus" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Refocus</span></button>
               <button type="button" class="phrase" data-phrase="return-to-desk" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Back to your desk</span></button>
               <button type="button" class="phrase" data-phrase="meow" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Meow</span></button>
-            </div>
-            <div class="phrases" role="group" aria-label="Preview the Focus timer phrases">
-              <button type="button" class="phrase" data-phrase="focus-start" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Start</span></button>
-              <button type="button" class="phrase" data-phrase="focus-complete" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Focus block complete</span></button>
-              <button type="button" class="phrase" data-phrase="focus-resume" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Break’s over</span></button>
             </div>
             <audio id="phrase-audio" preload="none"></audio>
           </form>

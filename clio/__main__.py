@@ -27,7 +27,6 @@ from clio.learning_unit import Command, Phase
 from clio.options import add_arguments, settings_from
 from clio.presence import is_present
 from clio.red_light import RedLight, open_red_light
-from clio.roarm_flag import open_roarm_flag, validate_flag_angles
 
 REPORT_SECONDS = 1.0
 PHASE_NAMES = {Phase.LEARNING_BLOCK: "Lernblock", Phase.PAUSE: "Pause", Phase.ENDED: "beendet"}
@@ -45,9 +44,6 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, help="Laufzeit, sonst bis Strg+C")
     parser.add_argument("--dashboard-url", default=os.environ.get("CLIO_DASHBOARD_URL"),
                         help="Dashboard-URL, z. B. http://127.0.0.1:8080")
-    parser.add_argument("--roarm-flag-port", help="USB-Port des Fahnenhalters")
-    parser.add_argument("--roarm-flag-rest-deg", type=float, help="Motorwinkel bei gesenkter Fahne")
-    parser.add_argument("--roarm-flag-up-deg", type=float, help="Motorwinkel bei gehobener Fahne")
     parser.add_argument(
         "--phone-every",
         type=positive_int,
@@ -64,12 +60,6 @@ def main() -> None:
     args = parser.parse_args()
     try:
         settings = settings_from(args)
-        if args.roarm_flag_port is not None:
-            if not args.roarm_flag_port or not args.dashboard_url:
-                parser.error("--roarm-flag-port benötigt einen Port und --dashboard-url.")
-            validate_flag_angles(args.roarm_flag_rest_deg, args.roarm_flag_up_deg)
-        elif args.roarm_flag_rest_deg is not None or args.roarm_flag_up_deg is not None:
-            parser.error("RoArm-Fahnenwinkel benötigen --roarm-flag-port.")
     except ValueError as error:
         parser.error(str(error))
     with (
@@ -78,13 +68,7 @@ def main() -> None:
         phone.create_detector() as phone_detector,
         hands.open_landmarker() as hand_model,
     ):
-        with (
-            open_display() as show,
-            open_camera() as camera,
-            open_red_light() as red_light,
-            open_roarm_flag(args.roarm_flag_port, rest_degrees=args.roarm_flag_rest_deg,
-                            raised_degrees=args.roarm_flag_up_deg) as flag,
-        ):
+        with open_display() as show, open_camera() as camera, open_red_light() as red_light:
             print(f"Kamera offen, USB: {camera.usb_speed}", flush=True)
             if settings.working_direction_degrees is None:
                 print("Zum Start in die Arbeitsrichtung schauen.", flush=True)
@@ -92,7 +76,7 @@ def main() -> None:
             outputs = AllOutputs(ConsoleCompanionEyes(), displays, red_light)
             if args.dashboard_url:
                 companion = DashboardLink(args.dashboard_url, outputs, settings,
-                                          args.closed_score, args.max_lowered, print_summary, flag=flag)
+                                          args.closed_score, args.max_lowered, print_summary)
                 print("Fokus im Dashboard starten.", flush=True)
             else:
                 companion = Companion(outputs, settings, args.closed_score, args.max_lowered)
