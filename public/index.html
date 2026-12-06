@@ -3,178 +3,173 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Your Clio companion, productivity, and Pomodoro dashboard.">
+  <meta name="description" content="Your Clio companion, stats, and focus dashboard.">
   <title>Clio · Focus companion</title>
-  <link rel="stylesheet" href="/styles.css?v=11">
-  <script src="/app.js?v=8" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=31">
+  <script src="/vendor/three-bundle.js?v=1" defer></script>
+  <script src="/model.js?v=7" defer></script>
+  <script src="/app.js?v=23" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="icon-clio" viewBox="0 0 32 32"><path d="M5 19c0-3.1.9-4.9 2.5-6.7L8 5l6.3 4.1a16 16 0 0 1 4.4 0L25 5l.5 7.3A10 10 0 0 1 28 19c0 5.2-5 8-11.5 8S5 24.2 5 19Z"/><path d="M11 18h2m7 0h2m-6 4h1"/></symbol>
-    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/></symbol>
-    <symbol id="icon-companion" viewBox="0 0 24 24"><path d="M4 13c0-2.2.6-3.7 2-5l.3-5L11 6h2l4.7-3 .3 5a7 7 0 0 1 2 5c0 4.2-3.3 6-8 6s-8-1.8-8-6Z"/><path d="M8.5 12.5h1m5 0h1"/></symbol>
-    <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/></symbol>
-    <symbol id="icon-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M9 2h6m-3 7v4l2.5 1.5"/></symbol>
     <symbol id="icon-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></symbol>
-    <symbol id="icon-eye" viewBox="0 0 24 24"><path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
     <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
-    <symbol id="icon-skip" viewBox="0 0 24 24"><path d="m5 6 10 6-10 6Zm14 0v12"/></symbol>
-    <symbol id="icon-voice" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4m12 0a3 3 0 0 1 0 4m2-6a6 6 0 0 1 0 8"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   </svg>
 
   <a class="skip-link" href="#main">Skip to content</a>
-  <aside class="sidebar" aria-label="Dashboard navigation">
-    <a class="wordmark" href="#home" aria-label="Clio home">
-      <span class="brand-symbol"><svg aria-hidden="true"><use href="#icon-clio"/></svg></span>
-      <span>clio<span class="wordmark-period">.</span></span>
-    </a>
-    <nav class="navigation" aria-label="Main">
-      <a href="#home" data-route="home" aria-current="page"><svg aria-hidden="true"><use href="#icon-home"/></svg><span>Home</span></a>
-      <a href="#companion" data-route="companion"><svg aria-hidden="true"><use href="#icon-companion"/></svg><span>Companion</span></a>
-      <a href="#productivity" data-route="productivity"><svg aria-hidden="true"><use href="#icon-chart"/></svg><span>Productivity</span></a>
-      <a href="#pomodoro" data-route="pomodoro"><svg aria-hidden="true"><use href="#icon-timer"/></svg><span>Pomodoro</span></a>
+  <header class="topbar">
+    <a class="wordmark" href="#home" aria-label="Clio home"><span class="logo-mark" data-model="fixed" aria-hidden="true"></span><span>Clio</span></a>
+    <nav class="tabs" aria-label="Main">
+      <a href="#home" data-route="home" aria-current="page">Home</a>
+      <a href="#stats" data-route="stats">Stats</a>
+      <a href="#focus" data-route="focus">Focus</a>
+      <a href="#companion" data-route="companion">Companion</a>
     </nav>
-    <div class="sidebar-footer"><svg aria-hidden="true"><use href="#icon-eye"/></svg><span>Camera stays on your Pi</span></div>
-  </aside>
+    <span class="status-pill" id="connection" data-status="connecting" role="status"><span class="status-dot"></span><span id="connection-label">Connecting</span></span>
+  </header>
 
   <main class="workspace" id="main" tabindex="-1">
-    <header class="workspace-header">
-      <p class="workspace-name" id="workspace-name">Home</p>
-      <span class="status-pill" id="connection" data-status="connecting"><span class="status-dot"></span><span id="connection-label">Connecting</span></span>
-    </header>
     <p id="notice" class="notice" role="status" hidden></p>
     <noscript><p class="notice">Clio’s dashboard needs JavaScript to display your stats and save your settings.</p></noscript>
 
-    <section class="page" id="page-home" aria-labelledby="welcome-title">
-      <article class="hero">
+    <section class="page" id="page-home" aria-labelledby="home-title">
+      <h1 class="sr-only" id="home-title">Home</h1>
+      <article class="card hero">
         <div class="hero-copy">
-          <div class="hero-context"><span>This week</span><span class="demo-tag" data-demo hidden>Demo data</span></div>
-          <h1 id="welcome-title">Hey, you’ve worked <strong id="welcome-total">…</strong> productively this week.</h1>
-          <a class="button button-hero" href="#productivity">View productivity</a>
+          <p class="hero-line">Hey, you’ve put in <strong id="welcome-total">…</strong> of focus this week.<span class="demo-tag" data-demo hidden>Demo data</span></p>
         </div>
-        <div class="hero-image" aria-hidden="true"><img src="/clio-head.webp?v=2" alt="" decoding="async" fetchpriority="high"></div>
+        <div class="clio-slot model-stage" data-model></div>
       </article>
 
-      <div class="home-grid">
+      <div class="duo">
         <article class="card home-timer">
-          <div class="card-heading"><span class="icon-chip peach"><svg aria-hidden="true"><use href="#icon-timer"/></svg></span><h2>Pomodoro</h2></div>
+          <p class="label" data-timer-phase>Loading timer…</p>
           <p class="timer-number" data-timer-value>--:--</p>
-          <p class="subtle" data-timer-phase>Loading timer…</p>
+          <progress data-timer-progress max="1" value="0" aria-label="Current phase elapsed"></progress>
           <p class="subtle" data-learning-progress hidden></p>
           <div class="button-row">
             <button type="button" class="button" data-timer-action="start" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg>Start focus</button>
-            <button type="button" class="button button-secondary" data-timer-action="stop" disabled hidden><svg aria-hidden="true"><use href="#icon-stop"/></svg>End session</button>
-            <a class="plain-link" href="#pomodoro">Timer settings</a>
+            <button type="button" class="button button-secondary" data-timer-action="stop" disabled hidden>End session</button>
+            <button type="button" class="button button-secondary" data-timer-action="skip" disabled hidden>Skip phase</button>
           </div>
         </article>
-        <article class="card home-companion">
-          <div class="card-heading"><span class="icon-chip sage"><svg aria-hidden="true"><use href="#icon-companion"/></svg></span><h2>Companion</h2></div>
-          <div class="mini-face face" data-face data-art="cat" aria-hidden="true"><i></i><i></i></div>
-          <p class="subtle" id="home-device-summary">Loading companion settings…</p>
-          <a class="plain-link" href="#companion">Open controls</a>
+        <article class="card card-dark home-companion">
+          <div class="card-top"><p class="label">Companion</p></div>
+          <div class="mini-stage"><div class="mini-face face" data-face data-art="cat" aria-hidden="true"><i></i><i></i></div></div>
+          <p class="state-line"><span>State</span><strong id="home-device-summary">Loading…</strong></p>
         </article>
       </div>
     </section>
 
     <section class="page" id="page-companion" aria-labelledby="companion-title" hidden>
-      <div class="page-intro"><h1 id="companion-title">Companion</h1><p>Choose how Clio looks and responds while you work.</p></div>
-      <div class="companion-grid">
-        <article class="card preview-card">
-          <div class="section-heading"><h2>Eye preview</h2><span class="mode-tag" id="preview-status">Connecting</span></div>
-          <div class="preview-stage" id="preview-stage">
-            <img class="preview-image" src="/clio-head.webp?v=2" alt="" width="1152" height="819" decoding="async">
-            <div class="face preview-face" data-face data-art="cat" aria-hidden="true"><i></i><i></i></div>
-            <span class="paper-ball ball-one" aria-hidden="true"></span><span class="paper-ball ball-two" aria-hidden="true"></span><span class="paper-ball ball-three" aria-hidden="true"></span>
-          </div>
-          <p id="tracking-summary" class="subtle">Waiting for companion settings.</p>
-          <p id="detection-summary" class="subtle" hidden></p>
-          <button type="button" class="button button-secondary" id="preview-reminder" disabled>Preview paper-ball reminder</button>
-        </article>
+      <h1 class="sr-only" id="companion-title">Companion</h1>
+      <div class="duo companion-grid">
         <article class="card control-card">
-          <h2>Device controls</h2>
           <div class="control-list">
-            <label class="control"><span><strong>Activate Clio</strong><small>Enable the companion’s eyes and reminders.</small></span><input type="checkbox" role="switch" data-setting="active" disabled></label>
-            <label class="control"><span><strong>Follow face with eyes</strong><small>Move the neutral eyes on the displays and in the dashboard.</small></span><input type="checkbox" role="switch" data-setting="followFace" disabled></label>
-            <label class="control"><span><strong>Silent mode</strong><small>Keep reminders visual and mute voice prompts.</small></span><input type="checkbox" role="switch" data-setting="silentMode" disabled></label>
-            <label class="control"><span><strong>Shooting mode</strong><small>Use a visual paper-ball reminder.</small></span><input type="checkbox" role="switch" data-setting="shootingMode" disabled></label>
+            <label class="control"><span><strong>Activate Clio</strong><small>Turns on the eyes and the reminders.</small></span><input type="checkbox" role="switch" data-setting="active" disabled></label>
+            <label class="control"><span><strong>Follow face with eyes</strong><small>The eyes track you, on the display and here.</small></span><input type="checkbox" role="switch" data-setting="followFace" disabled></label>
+            <label class="control"><span><strong>Silent mode</strong><small>Reminders stay visual, and the microphone closes.</small></span><input type="checkbox" role="switch" data-setting="silentMode" disabled></label>
+            <label class="control"><span><strong>Shooting mode</strong><small>Nudges you with a paper ball.</small></span><input type="checkbox" role="switch" data-setting="shootingMode" disabled></label>
           </div>
-          <section class="voice-card" aria-labelledby="voice-title">
-            <div class="card-heading"><span class="icon-chip sage"><svg aria-hidden="true"><use href="#icon-voice"/></svg></span><h2 id="voice-title">Voice reminders</h2></div>
-            <div class="voice-controls">
-              <label class="voice-select">
-                <span class="sr-only">Choose a voice reminder</span>
-                <select id="voice-cue" disabled>
-                  <option value="/audio/refocus.wav?v=3">Refocus</option>
-                  <option value="/audio/return-to-desk.wav?v=3">Return to your desk</option>
-                  <option value="/audio/meow.wav?v=3">Meow</option>
-                </select>
-              </label>
-              <button type="button" class="button button-secondary" id="voice-preview" aria-describedby="voice-status" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Play preview</span></button>
+          <form class="wake" id="wake-form" novalidate>
+            <label for="wake-phrase"><strong>Wake phrase</strong><small>What Clio listens for.</small></label>
+            <div class="wake-row">
+              <input id="wake-phrase" name="wakePhrase" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="hey clio" disabled>
+              <button type="submit" class="button" disabled>Save</button>
             </div>
-            <p class="subtle voice-status" id="voice-status" role="status">Checking Clio’s voice settings…</p>
-            <p class="subtle voice-status" id="voice-question" role="status" hidden></p>
-            <audio id="voice-audio" preload="none"></audio>
-          </section>
+            <p class="subtle wake-status" id="voice-question" role="status"></p>
+          </form>
+          <form class="persona" id="persona-form" novalidate>
+            <label for="persona-text"><strong>Persona</strong><small>Describe how Clio should sound. Play a preview to try the draft, then save it for live replies and reminders.</small></label>
+            <textarea id="persona-text" name="persona" rows="4" maxlength="500" spellcheck="true" placeholder="A cheeky cat who teases me when I slack off, but cheers loudly when I finish a block." disabled></textarea>
+            <div class="persona-row"><span class="subtle persona-count" id="persona-count" aria-live="off">0 / 500</span><button type="submit" class="button" disabled>Save</button></div>
+            <p class="subtle phrases-note" id="phrase-status" role="status"></p>
+            <div class="phrases" role="group" aria-label="Preview the standard phrases">
+              <button type="button" class="phrase" data-phrase="refocus" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Refocus</span></button>
+              <button type="button" class="phrase" data-phrase="return-to-desk" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Back to your desk</span></button>
+              <button type="button" class="phrase" data-phrase="meow" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Meow</span></button>
+            </div>
+            <audio id="phrase-audio" preload="none"></audio>
+          </form>
+        </article>
+
+        <article class="card card-dark preview-card">
+          <div class="card-top"><p class="label">Eye preview</p></div>
+          <div class="preview-stage model-stage" id="preview-stage" data-model>
+          </div>
+          <div class="chips" id="phase-chips" role="group" aria-label="Preview an eye state"></div>
+          <p class="phase-caption" id="phase-caption" aria-live="polite"></p>
+          <div class="preview-tools">
+            <div class="dropdown" id="art-dropdown">
+              <button type="button" class="dropdown-button" id="art-button" aria-haspopup="listbox" aria-expanded="false" aria-label="Face art" disabled><span class="dropdown-face" data-art="cat" aria-hidden="true"></span><span id="art-label">Cat eyes</span></button>
+              <ul class="dropdown-list" id="art-list" role="listbox" aria-label="Face art" tabindex="-1" hidden>
+                <li role="option" data-value="cat"><span class="dropdown-face" data-art="cat" aria-hidden="true"></span>Cat eyes</li>
+                <li role="option" data-value="pixel"><span class="dropdown-face" data-art="pixel" aria-hidden="true"></span>Pixel eyes</li>
+                <li role="option" data-value="calm"><span class="dropdown-face" data-art="calm" aria-hidden="true"></span>Calm eyes</li>
+              </ul>
+            </div>
+          </div>
         </article>
       </div>
-      <fieldset class="card art-card">
-        <legend class="sr-only">Companion face art</legend>
-        <h2>Face art</h2>
-        <div class="art-options">
-          <label class="art-option"><input type="radio" name="face-art" value="cat" data-setting="faceArt" disabled><span class="face" data-art="cat" aria-hidden="true"><i></i><i></i></span><strong>Cat</strong></label>
-          <label class="art-option"><input type="radio" name="face-art" value="pixel" data-setting="faceArt" disabled><span class="face" data-art="pixel" aria-hidden="true"><i></i><i></i></span><strong>Pixel</strong></label>
-          <label class="art-option"><input type="radio" name="face-art" value="calm" data-setting="faceArt" disabled><span class="face" data-art="calm" aria-hidden="true"><i></i><i></i></span><strong>Calm</strong></label>
+    </section>
+
+    <section class="page" id="page-stats" aria-labelledby="stats-title" hidden>
+      <h1 class="sr-only" id="stats-title">Stats</h1>
+      <article class="card chart-card">
+        <div class="card-top">
+          <div class="week-nav" role="group" aria-label="Choose a week">
+            <button type="button" class="round-button" id="week-prev" aria-label="Previous week" disabled><svg class="flip" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+            <p class="week-range" id="week-range" aria-live="polite">This week</p>
+            <button type="button" class="round-button" id="week-next" aria-label="Next week" disabled><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+            <button type="button" class="button button-secondary button-small" id="week-current" disabled>Back to current week</button>
+          </div>
+          <span class="demo-tag" data-demo hidden>Demo data</span>
         </div>
-      </fieldset>
-    </section>
-
-    <section class="page" id="page-productivity" aria-labelledby="productivity-title" hidden>
-      <div class="page-intro page-intro-with-art">
-        <div><h1 id="productivity-title">Productivity</h1><p>See how your focus time adds up over the week.</p></div>
-        <img src="/clio-head.webp?v=2" alt="" width="1152" height="819" decoding="async">
-      </div>
-      <div class="metrics">
-        <article class="card metric"><h2>This week</h2><p id="week-metric">—</p></article>
-        <article class="card metric"><h2>Today</h2><p id="today-metric">—</p></article>
-        <article class="card metric"><h2>Sessions this week</h2><p id="session-metric">—</p></article>
-      </div>
-      <article class="card activity-card">
-        <div class="section-heading"><div><h2>Daily focus time</h2><p class="subtle" id="week-range">Current week</p></div><span class="demo-tag" data-demo hidden>Demo data</span></div>
-        <p class="subtle" id="empty-chart" hidden>Start a focus session to record time here.</p>
         <ol class="week-chart" id="week-chart" aria-label="Focus time by day"></ol>
+        <p class="subtle chart-empty" id="empty-chart" hidden></p>
       </article>
+      <div class="metrics">
+        <article class="card metric"><p class="label" id="week-label">This week’s total focus</p><p class="metric-value" id="week-metric">—</p></article>
+        <article class="card metric"><p class="label" id="sessions-label">This week’s total sessions</p><p class="metric-value" id="session-metric">—</p></article>
+      </div>
     </section>
 
-    <section class="page" id="page-pomodoro" aria-labelledby="pomodoro-title" hidden>
-      <div class="page-intro page-intro-with-art">
-        <div><h1 id="pomodoro-title">Pomodoro</h1><p>Set the length of your focus blocks and breaks.</p></div>
-        <img src="/clio-head.webp?v=2" alt="" width="1152" height="819" decoding="async">
-      </div>
-      <div class="pomodoro-grid">
+    <section class="page" id="page-focus" aria-labelledby="focus-title" hidden>
+      <h1 class="sr-only" id="focus-title">Focus</h1>
+      <div class="duo focus-grid">
         <article class="card timer-card">
-          <div class="card-heading"><span class="icon-chip peach"><svg aria-hidden="true"><use href="#icon-timer"/></svg></span><h2>Session timer</h2></div>
+          <p class="label" data-timer-phase>Loading timer…</p>
           <p class="timer-number" data-timer-value>--:--</p>
-          <p class="subtle" data-timer-phase>Loading timer…</p>
-          <p class="subtle" data-learning-progress hidden></p>
           <progress data-timer-progress max="1" value="0" aria-label="Current phase elapsed"></progress>
+          <p class="subtle" data-learning-progress hidden></p>
           <div class="button-row">
             <button type="button" class="button" data-timer-action="start" disabled><svg aria-hidden="true"><use href="#icon-play"/></svg>Start focus</button>
-            <button type="button" class="button button-secondary" data-timer-action="stop" disabled hidden><svg aria-hidden="true"><use href="#icon-stop"/></svg>End session</button>
-            <button type="button" class="button button-secondary" data-timer-action="skip" disabled hidden><svg aria-hidden="true"><use href="#icon-skip"/></svg>Skip phase</button>
+            <button type="button" class="button button-secondary" data-timer-action="stop" disabled hidden>End session</button>
+            <button type="button" class="button button-secondary" data-timer-action="skip" disabled hidden>Skip phase</button>
           </div>
         </article>
-        <form class="card duration-card" id="pomodoro-form">
-          <h2>Timer settings</h2>
+        <form class="card duration-card" id="focus-form">
+          <p class="label">Rhythm</p>
           <div class="field-grid">
             <label>Focus block <span class="number-field"><input name="focusMinutes" type="number" min="1" max="180" step="1" value="25" required disabled><span>min</span></span></label>
             <label>Short break <span class="number-field"><input name="breakMinutes" type="number" min="1" max="60" step="1" value="5" required disabled><span>min</span></span></label>
             <label>Long break <span class="number-field"><input name="longBreakMinutes" type="number" min="1" max="120" step="1" value="15" required disabled><span>min</span></span></label>
-            <label>Focus blocks per cycle <span class="number-field"><input name="rounds" type="number" min="1" max="12" step="1" value="4" required disabled><span>blocks</span></span></label>
+            <label>Blocks per cycle <span class="number-field"><input name="rounds" type="number" min="1" max="12" step="1" value="4" required disabled><span>blocks</span></span></label>
           </div>
-          <button type="submit" class="button" disabled>Save settings</button>
+          <button type="submit" class="button" disabled>Save rhythm</button>
         </form>
       </div>
     </section>
   </main>
+
+  <footer class="footer">
+    <p class="made-by">Made by Elmar, Jonas, Mohamed, Tjark at KA:IGNITE</p>
+    <div class="footer-logos">
+      <span class="logo-nova" role="img" aria-label="KIT Nova"></span>
+      <img src="/hackops.png" alt="HACK//OPS" class="logo-hackops">
+      <img src="/kit-k.png" alt="KIT" class="logo-k">
+    </div>
+  </footer>
 </body>
 </html>

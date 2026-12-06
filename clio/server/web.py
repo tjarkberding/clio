@@ -5,10 +5,13 @@ import sys
 import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 from .dashboard import Conflict, Dashboard
+from .persona_audio import CLIPS
 
 MAX_PAYLOAD = 4096
+PHRASE_PATHS = {f"/audio/{clip}.wav": clip for clip in CLIPS}
 
 
 def create_server(dashboard: Dashboard, public_directory, host: str, port: int) -> ThreadingHTTPServer:
@@ -25,7 +28,7 @@ class RequestHandler(SimpleHTTPRequestHandler):
     # Nicht aus der Registry des Systems, dort fehlen oder stimmen Typen nicht immer.
     extensions_map = {
         ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-        ".js": "text/javascript; charset=utf-8", ".webp": "image/webp", ".wav": "audio/wav",
+        ".js": "text/javascript; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".wav": "audio/wav",
         ".svg": "image/svg+xml",
         "": "application/octet-stream",
     }
@@ -39,9 +42,22 @@ class RequestHandler(SimpleHTTPRequestHandler):
         if path == "/api/health":
             self._json({"status": "ok"})
         elif path == "/api/state":
-            self._handle(lambda: self._dashboard.state(int(time.time())))
+            self._handle(lambda: self._dashboard.state(int(time.time()), self._week()))
         else:
             super().do_GET()
+
+    def translate_path(self, path: str) -> str:
+        phrase = PHRASE_PATHS.get(path.split("?", 1)[0])
+        if phrase:
+            clip = self._dashboard.phrase_path(phrase)
+            if clip.is_file():
+                return str(clip)
+        return super().translate_path(path)
+
+    def end_headers(self) -> None:
+        if getattr(self, "path", "").split("?", 1)[0] in PHRASE_PATHS:
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
     def do_PUT(self) -> None:
         self._command({"/api/settings": self._dashboard.set_settings})
@@ -51,6 +67,9 @@ class RequestHandler(SimpleHTTPRequestHandler):
             "/api/timer": self._dashboard.timer_command,
             "/api/observation": self._dashboard.observe,
             "/api/companion": self._dashboard.report_companion,
+            "/api/preview": self._dashboard.preview_phrase,
+            "/api/preview/play": self._dashboard.play_preview,
+            "/api/preview/stop": self._dashboard.stop_preview,
         })
 
     def list_directory(self, path):
@@ -58,6 +77,14 @@ class RequestHandler(SimpleHTTPRequestHandler):
 
     def log_message(self, *args) -> None:
         pass  # sonst eine Zeile je Anfrage, mehrere je Sekunde
+
+    def _week(self) -> int:
+        """Der Parameter week der Anfrage; ohne ihn die laufende Woche."""
+        values = parse_qs(urlsplit(self.path).query, keep_blank_values=True).get("week", ["0"])
+        try:
+            return int(values[-1])
+        except ValueError:
+            raise ValueError("week must be a whole number.") from None
 
     def _command(self, actions: dict) -> None:
         action = actions.get(self.path.split("?", 1)[0])
@@ -74,7 +101,11 @@ class RequestHandler(SimpleHTTPRequestHandler):
 
     def _handle(self, action) -> None:
         try:
-            self._json(action())
+            result = action()
+            if isinstance(result, bytes):
+                self._respond(result, "audio/wav", 200)
+            else:
+                self._json(result)
         except (json.JSONDecodeError, UnicodeDecodeError):
             self._json({"error": "Expected a valid JSON request body."}, 400)
         except ValueError as error:
@@ -86,10 +117,12 @@ class RequestHandler(SimpleHTTPRequestHandler):
             self._json({"error": "Clio could not complete this request."}, 500)
 
     def _json(self, data: dict, status: int = 200) -> None:
-        body = json.dumps(data).encode()
+        self._respond(json.dumps(data).encode(), "application/json; charset=utf-8", status)
+
+    def _respond(self, body: bytes, content_type: str, status: int) -> None:
         try:
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()

@@ -8,7 +8,7 @@ Ein Lernbegleiter auf dem Schreibtisch, der per Kamera erkennt, wann du während
 Das Gerät auf dem Schreibtisch, das dich beobachtet und dir Rückmeldung gibt.
 
 **Weckwort**:
-„Hey Clio“. Erst was du danach sagst, gilt dem **Companion**.
+Standardmäßig „Hey Clio“, im Dashboard änderbar. Erst was du danach sagst, gilt dem **Companion**.
 _Avoid_: Aktivierungswort, Hotword
 
 **Geste**:
