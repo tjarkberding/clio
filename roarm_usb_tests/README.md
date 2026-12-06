@@ -59,6 +59,52 @@ Die Bewegungsgeschwindigkeit beträgt 20°/s. Der Drehmomentstatus von Basis und
 Schulter muss bestätigt sein; andernfalls startet die UI nicht. Das Drehmoment
 bleibt beim Beenden eingeschaltet.
 
+## Action-Cam-Nachführung
+
+Die Nachführung verwendet die separate MediaPipe-Anwendung und deren
+Laptop-Kamera. Die Action-Cam bleibt am RoArm befestigt. Aus dem grünen
+Wangenmittelpunkt wird anhand des horizontalen Sichtwinkels die Richtung für
+Basis und Schulter berechnet. Die Eingabe muss kalibriert sein:
+
+- `--camera-hfov-deg`: horizontaler Sichtwinkel der Laptop-Kamera; den Wert
+  anhand ihrer Spezifikation ermitteln.
+- `--camera-center-base-deg`: Basiswinkel, bei dem die Action-Cam auf die
+  Bildmitte der Laptop-Kamera zeigt. Diesen Winkel in Grad durch Ausrichten
+  der Action-Cam auf einen mittigen Referenzpunkt bestimmen. Positive
+  Basiswinkel entsprechen der Linksdrehung.
+- `--camera-center-shoulder-deg`: optionaler Schulterwinkel für die Bildmitte;
+  ohne Angabe wird die Schulter-Startposition verwendet.
+
+Beispiel (Werte durch die gemessenen Kalibrierwerte ersetzen):
+
+```bash
+roarm_usb_tests/.venv/bin/python -m roarm_usb_tests.roarm_face_tracker \
+  --port /dev/ttyUSB0 \
+  --camera-hfov-deg 70 \
+  --camera-center-base-deg 25
+```
+
+Die Face-Safety-Anwendung läuft dabei mit `face_safety/.venv/bin/python` und
+öffnet die Laptop-Kamera. Für einen anderen Interpreter kann
+`--camera-python` angegeben werden. **Q/Esc** im Kamerafenster oder **Ctrl+C**
+beendet die Nachführung. Bei fokussiertem Kamerafenster verschieben **← / →**
+den Basis-Offset und **↑ / ↓** den Schulter-Offset jeweils um 15°; die Offsets
+bleiben für die laufende Nachführung erhalten. **t** bewegt den Ellenbogen pro
+Tastendruck um +60°; **r** setzt den Ellenbogen auf die beim Start gemessene
+Position zurück. Der Ellenbogen kann pro Sitzung jeweils 360° vom Startwinkel
+in beide Richtungen bewegt werden. Für t/r wird die gewählte Geschwindigkeit
+erhöht und bei 100°/s begrenzt.
+Wangen-Koordinaten werden höchstens zweimal pro Sekunde
+ausgegeben und verarbeitet, damit der Controller nicht mit alten Positionen
+überlastet wird. Die Wangen-Nachführung verstärkt den berechneten Winkel um den
+Faktor 10. `--max-deviation-deg` begrenzt beide nachgeführten Gelenke weiterhin
+auf höchstens ±70° um die Startpose (Standard). Ohne erkanntes Gesicht bleibt
+der Arm an seiner letzten Position; Pfeiltasten können ihn weiterhin relativ
+dazu bewegen. Vor dem Start ist eine Sicherheitsbestätigung erforderlich; der
+Arm muss frei stehen und die Action-Cam sicher befestigt sein. Die Nachführung
+läuft standardmäßig mit 20°/s und höchstens 100°/s. Die Begrenzung ist keine
+validierte Kollisionsvermeidung.
+
 ## Unit-Tests (ohne Roboter)
 
 ```bash

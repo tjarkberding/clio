@@ -8,8 +8,13 @@ zeichnet die Demo zwei nach innen versetzte Reihen. Sie bilden die grüne
 Abdeckungsfläche. Es wird höchstens ein Gesicht verarbeitet und genau eine
 Wange grün markiert: Die relative z-Tiefe der Wangen-Keypoints bestimmt die
 Kameraseite, die abgewandte Wange bleibt grau. Bei gleicher Tiefe wird
-Bildlinks gewählt. Grün bezeichnet keine Trefferzone. Die Demo steuert keine
-Geräte.
+Bildlinks gewählt. Für die aktive grüne Markierung gibt die Demo pro Frame
+deren Mittelpunkt als maschinenlesbare Zeile, zum Beispiel
+`GREEN_CENTER x=12 y=34 width=640 height=480`, im Terminal aus. Das sind
+0-basierte Pixelkoordinaten relativ zum Kamerabild. Grün bezeichnet keine
+Trefferzone. Die Face-Safety-Demo steuert selbst keine Geräte; die separate
+RoArm-Nachführung kann diese Koordinaten verwenden, bietet aber keine
+Kollisionsvermeidung.
 
 Die Visualisierung ist keine Sicherheitsfreigabe: Gesichter können übersehen
 werden, und die Wangenmarkierungen sind eine ungefähre visuelle Orientierung,

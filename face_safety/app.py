@@ -14,6 +14,34 @@ LEFT_EYE = (33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 1
 RIGHT_EYE = (362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398)
 LEFT_CHEEK = (234, 93, 132, 58, 172, 136)
 RIGHT_CHEEK = (454, 323, 361, 288, 397, 365)
+CAMERA_KEY_ACTIONS = {
+    2424832: "left",
+    2490368: "up",
+    2555904: "right",
+    2621440: "down",
+    65361: "left",
+    65362: "up",
+    65363: "right",
+    65364: "down",
+    ord("t"): "elbow_step",
+    ord("T"): "elbow_step",
+    ord("r"): "elbow_reset",
+    ord("R"): "elbow_reset",
+}
+CENTER_OUTPUT_INTERVAL_S = 0.5
+
+
+def camera_key_action(key_code: int) -> str | None:
+    if key_code in (ord("q"), ord("Q"), 27):
+        return "quit"
+    return CAMERA_KEY_ACTIONS.get(key_code)
+
+
+def should_emit_green_center(
+    now_s: float,
+    last_emit_s: float | None,
+) -> bool:
+    return last_emit_s is None or now_s - last_emit_s >= CENTER_OUTPUT_INTERVAL_S
 
 
 def landmark_to_pixel(landmark: object, width: int, height: int) -> tuple[int, int]:
@@ -32,7 +60,9 @@ def _camera_facing_side(landmarks: object) -> str:
     return "right"
 
 
-def draw_face_safety_overlay(frame: object, landmarks: object) -> None:
+def draw_face_safety_overlay(
+    frame: object, landmarks: object
+) -> tuple[int, int] | None:
     import cv2
     import numpy as np
 
@@ -62,6 +92,7 @@ def draw_face_safety_overlay(frame: object, landmarks: object) -> None:
 
     overlay = frame.copy()
     cheek_polygons = []
+    green_center = None
     cheek_groups = (
         (LEFT_CHEEK, 1, "left"),
         (RIGHT_CHEEK, -1, "right"),
@@ -82,6 +113,15 @@ def draw_face_safety_overlay(frame: object, landmarks: object) -> None:
         ]
         polygon = np.concatenate((outer_contour, inner_rows[-1][::-1]))
         cheek_polygons.append((polygon, inner_rows, cheek_color))
+        if camera_side == side:
+            green_mask = np.zeros((height, width), dtype=np.uint8)
+            cv2.fillPoly(green_mask, [polygon], 1)
+            moments = cv2.moments(green_mask, binaryImage=True)
+            if moments["m00"] != 0:
+                green_center = (
+                    round(moments["m10"] / moments["m00"]),
+                    round(moments["m01"] / moments["m00"]),
+                )
         cv2.fillPoly(overlay, [polygon], cheek_color)
 
     for eye_indices in (LEFT_EYE, RIGHT_EYE):
@@ -146,6 +186,7 @@ def draw_face_safety_overlay(frame: object, landmarks: object) -> None:
         2,
         cv2.LINE_AA,
     )
+    return green_center
 
 
 def run_app(model_path: Path, camera_index: int) -> int:
@@ -155,8 +196,15 @@ def run_app(model_path: Path, camera_index: int) -> int:
             f"Download: {MODEL_DOWNLOAD_URL}"
         )
 
-    import cv2
-    import mediapipe as mp
+    try:
+        import cv2
+        import mediapipe as mp
+    except ModuleNotFoundError as error:
+        if error.name not in {"cv2", "mediapipe"}:
+            raise
+        raise RuntimeError(
+            f"Modul {error.name!r} fehlt im Python-Interpreter {sys.executable}."
+        ) from error
 
     camera = cv2.VideoCapture(camera_index)
     if not camera.isOpened():
@@ -169,6 +217,7 @@ def run_app(model_path: Path, camera_index: int) -> int:
         num_faces=1,
     )
     last_timestamp_ms = -1
+    last_center_emit_time: float | None = None
 
     try:
         cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
@@ -185,7 +234,17 @@ def run_app(model_path: Path, camera_index: int) -> int:
                 result = landmarker.detect_for_video(image, timestamp_ms)
 
                 for face_landmarks in result.face_landmarks:
-                    draw_face_safety_overlay(frame, face_landmarks)
+                    green_center = draw_face_safety_overlay(frame, face_landmarks)
+                    now = time.monotonic()
+                    if green_center is not None and should_emit_green_center(
+                        now, last_center_emit_time
+                    ):
+                        print(
+                            f"GREEN_CENTER x={green_center[0]} y={green_center[1]} "
+                            f"width={frame.shape[1]} height={frame.shape[0]}",
+                            flush=True,
+                        )
+                        last_center_emit_time = now
 
                 cv2.putText(
                     frame,
@@ -197,10 +256,22 @@ def run_app(model_path: Path, camera_index: int) -> int:
                     2,
                     cv2.LINE_AA,
                 )
+                cv2.putText(
+                    frame,
+                    "PFEILE: OFFSET | T: ELLBOGEN +60 | R: RESET | Q/ESC: ENDE",
+                    (16, 28),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.48,
+                    (255, 255, 255),
+                    2,
+                    cv2.LINE_AA,
+                )
                 cv2.imshow(WINDOW_NAME, frame)
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), 27):
+                action = camera_key_action(cv2.waitKeyEx(1))
+                if action == "quit":
                     break
+                if action is not None:
+                    print(f"TRACK_KEY key={action}", flush=True)
     finally:
         camera.release()
         cv2.destroyAllWindows()

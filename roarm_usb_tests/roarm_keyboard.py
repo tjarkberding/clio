@@ -18,6 +18,9 @@ from roarm_usb_tests.roarm_usb_test import discover_port, read_feedback
 JOINT_FIELDS = {1: "b", 2: "s"}
 JOINT_TORQUE_FIELDS = {1: "torswitchB", 2: "torswitchS"}
 JOINT_LIMITS_DEG = {1: (-180.0, 180.0), 2: (-180.0, 90.0)}
+ELBOW_JOINT = 3
+ELBOW_LIMITS_DEG = (-360.0, 360.0)
+ELBOW_TRAVEL_FROM_START_DEG = 360.0
 STEP_DEG = 15.0
 SPEED_DEG_S = 100.0
 ACCELERATION_DEG_S2 = 5.0
@@ -58,12 +61,25 @@ def next_target(joint: int, current_deg: float, delta_deg: float) -> float:
     return target
 
 
-def joint_angle_command(joint: int, angle_deg: float) -> dict[str, int | float]:
-    if joint not in JOINT_LIMITS_DEG:
+def joint_angle_command(
+    joint: int,
+    angle_deg: float,
+    *,
+    elbow_limits_deg: tuple[float, float] | None = None,
+) -> dict[str, int | float]:
+    if joint == ELBOW_JOINT:
+        limits = ELBOW_LIMITS_DEG if elbow_limits_deg is None else elbow_limits_deg
+    elif joint in JOINT_LIMITS_DEG:
+        if elbow_limits_deg is not None:
+            raise ValueError("Benutzerdefinierte Grenzen sind nur für den Ellenbogen erlaubt.")
+        limits = JOINT_LIMITS_DEG[joint]
+    else:
         raise ValueError(f"Nicht unterstütztes Gelenk: {joint}")
+    if not all(math.isfinite(value) for value in limits) or limits[0] > limits[1]:
+        raise ValueError("Gelenkgrenzen müssen endlich und aufsteigend sein.")
     if not math.isfinite(angle_deg):
         raise ValueError("Zielwinkel ist ungültig.")
-    lower, upper = JOINT_LIMITS_DEG[joint]
+    lower, upper = limits
     if not lower <= angle_deg <= upper:
         raise ValueError(
             f"Ziel {angle_deg:.1f}° außerhalb des Bereichs "
@@ -158,6 +174,8 @@ def validate_joint_state(state: dict[str, Any]) -> None:
 class RoArmController:
     def __init__(self, connection: serial.Serial) -> None:
         self.connection = connection
+        self._elbow_target_deg: float | None = None
+        self._elbow_start_deg: float | None = None
 
     def read_state(self) -> dict[str, Any]:
         model, state = read_feedback(self.connection, timeout=1.0)
@@ -170,6 +188,95 @@ class RoArmController:
         payload = json.dumps(command, separators=(",", ":")).encode() + b"\n"
         self.connection.write(payload)
         self.connection.flush()
+
+    def set_elbow_target_from_state(self, state: dict[str, Any]) -> None:
+        elbow_rad = state.get("e")
+        if isinstance(elbow_rad, bool) or not isinstance(elbow_rad, (int, float)):
+            raise RuntimeError("Ellenbogen-Telemetrie ist kein Zahlenwert.")
+        if not math.isfinite(elbow_rad):
+            raise RuntimeError("Ellenbogen-Telemetrie ist nicht endlich.")
+        target_deg = math.degrees(elbow_rad)
+        if not math.isfinite(target_deg):
+            raise RuntimeError("Ellenbogen-Winkel ist nicht endlich.")
+        self._elbow_target_deg = target_deg
+        self._elbow_start_deg = target_deg
+
+    def step_elbow(self, delta_deg: float, speed_deg_s: float) -> float:
+        if self._elbow_target_deg is None or self._elbow_start_deg is None:
+            raise RuntimeError("Ellenbogen-Zielwinkel wurde noch nicht initialisiert.")
+        if not math.isfinite(delta_deg):
+            raise ValueError("Ellenbogen-Schritt muss endlich sein.")
+        if not math.isfinite(speed_deg_s) or not 0 < speed_deg_s <= SPEED_DEG_S:
+            raise ValueError(
+                f"Geschwindigkeit muss größer als 0 und höchstens "
+                f"{SPEED_DEG_S:.0f}°/s sein."
+            )
+
+        target_deg = self._elbow_target_deg + delta_deg
+        elbow_limits_deg = (
+            self._elbow_start_deg - ELBOW_TRAVEL_FROM_START_DEG,
+            self._elbow_start_deg + ELBOW_TRAVEL_FROM_START_DEG,
+        )
+        if math.isclose(
+            target_deg, elbow_limits_deg[0], rel_tol=0.0, abs_tol=1e-9
+        ):
+            target_deg = elbow_limits_deg[0]
+        elif math.isclose(
+            target_deg, elbow_limits_deg[1], rel_tol=0.0, abs_tol=1e-9
+        ):
+            target_deg = elbow_limits_deg[1]
+        command = joint_angle_command(
+            ELBOW_JOINT,
+            target_deg,
+            elbow_limits_deg=elbow_limits_deg,
+        )
+        state = self.read_state()
+        for joint, torque_field in JOINT_TORQUE_FIELDS.items():
+            if state.get(torque_field) != 1:
+                raise RuntimeError(
+                    f"Drehmoment für Gelenk {joint} ist nicht bestätigt "
+                    f"({torque_field}={state.get(torque_field)!r})."
+                )
+        elbow_torque = state.get("torswitchE")
+        if elbow_torque is not None and elbow_torque != 1:
+            raise RuntimeError(
+                "Drehmoment für den Ellenbogen ist nicht bestätigt "
+                f"(torswitchE={elbow_torque!r})."
+            )
+
+        command["spd"] = speed_deg_s
+        self._send(command)
+        self._elbow_target_deg = target_deg
+        return target_deg
+
+    def send_joint_targets(
+        self,
+        targets: dict[int, float],
+        speed_deg_s: float,
+    ) -> None:
+        if not math.isfinite(speed_deg_s) or not 0 < speed_deg_s <= SPEED_DEG_S:
+            raise ValueError(
+                f"Geschwindigkeit muss größer als 0 und höchstens "
+                f"{SPEED_DEG_S:.0f}°/s sein."
+            )
+        if any(joint not in JOINT_TORQUE_FIELDS for joint in targets):
+            raise ValueError("Tracking-Ziele sind nur für Basis und Schulter erlaubt.")
+        commands = {
+            joint: joint_angle_command(joint, angle_deg)
+            for joint, angle_deg in targets.items()
+        }
+        state = self.read_state()
+        for joint in commands:
+            torque_field = JOINT_TORQUE_FIELDS[joint]
+            if state.get(torque_field) != 1:
+                raise RuntimeError(
+                    f"Drehmoment für Gelenk {joint} ist nicht bestätigt "
+                    f"({torque_field}={state.get(torque_field)!r})."
+                )
+
+        for command in commands.values():
+            command["spd"] = speed_deg_s
+            self._send(command)
 
     def enable_required_torque(self) -> dict[str, Any]:
         self._send({"T": 210, "cmd": 1})
@@ -190,6 +297,8 @@ class RoArmController:
         )
 
     def move_to(self, joint: int, target_deg: float) -> dict[str, Any]:
+        if joint not in JOINT_TORQUE_FIELDS:
+            raise ValueError("Direkte Bewegungen sind nur für Basis und Schulter erlaubt.")
         command = joint_angle_command(joint, target_deg)
         state = self.read_state()
         torque_field = JOINT_TORQUE_FIELDS[joint]
