@@ -52,11 +52,19 @@ def read_api_key(path: str) -> str:
 def answer_instructions(dashboard, previous: PreviousTurn | None) -> str:
     state = dashboard.state(int(time.time()))
     timer, stats = state["timer"], state["stats"]
+    demo = stats["demo"]
     context = {
         "phase": timer["phase"],
+        "round": timer["round"],
         "remaining_seconds": timer["remainingSeconds"],
-        "focus_seconds_today": 0 if stats["demo"] else stats["todaySeconds"],
-        "focus_seconds_this_week": 0 if stats["demo"] else stats["weekSeconds"],
+        "timer_total_seconds": timer["totalSeconds"],
+        "focus_seconds_this_block": timer["learningSeconds"],
+        "focus_seconds_today": 0 if demo else stats["todaySeconds"],
+        "focus_seconds_this_week": 0 if demo else stats["weekSeconds"],
+        "sessions_this_week": 0 if demo else stats["sessions"],
+        "focus_seconds_by_day_this_week": {
+            day["date"]: 0 if demo else day["seconds"] for day in stats["days"]},
+        "today": stats.get("todayDate"),
     }
     instructions = (
         "You are Clio, a little desktop productivity cat. "
@@ -64,6 +72,8 @@ def answer_instructions(dashboard, previous: PreviousTurn | None) -> str:
         "Use a gentle, playful tone. The device plays a kitten sound before you speak. "
         "For questions about Clio's timer or productivity, use the latest device snapshot below. "
         "Convert seconds to minutes and seconds when helpful. Idle means no timer is running. "
+        "focus_seconds_this_block is the time the user was actually present in the current "
+        "focus block; null means it is not being measured. "
         "You have read-only access to the snapshot and cannot change the timer or settings. "
         "Snapshot when the question ended: " + json.dumps(context)
     )

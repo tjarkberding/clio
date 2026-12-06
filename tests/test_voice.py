@@ -11,7 +11,8 @@ from unittest.mock import Mock, patch
 from clio.server.listening import record_question, wait_for_wake_word
 from clio.server.realtime_voice import VoiceAnswer, request_voice_answer
 from clio.server.voice_playback import VoicePlayback
-from clio.server.voice_questions import VoiceQuestions, answer_question, read_api_key
+from clio.server.voice_questions import (VoiceQuestions, answer_instructions, answer_question,
+                                        read_api_key)
 
 SECOND = 48000  # Bytes je Sekunde Ton
 
@@ -233,8 +234,10 @@ class AnswerTest(unittest.TestCase):
     def test_one_question_from_audio_to_playback(self):
         dashboard = Mock()
         dashboard.state.return_value = {
-            "timer": {"phase": "focus", "remainingSeconds": 60},
-            "stats": {"demo": True, "todaySeconds": 5, "weekSeconds": 5}}
+            "timer": {"phase": "focus", "remainingSeconds": 60, "totalSeconds": 1500,
+                      "round": 1, "learningSeconds": None},
+            "stats": {"demo": True, "todaySeconds": 5, "weekSeconds": 5, "sessions": 1,
+                      "days": []}}
         ask = Mock(return_value=VoiceAnswer(b"ab", "Frage", "Antwort"))
 
         previous = answer_question(dashboard, b"\0\0", ask, None, lambda: True)
@@ -243,6 +246,40 @@ class AnswerTest(unittest.TestCase):
         dashboard.speak_voice_answer.assert_called_once_with(b"ab")
         dashboard.end_voice_question.assert_called_once_with(False)
         self.assertEqual((previous.question, previous.answer), ("Frage", "Antwort"))
+
+    def test_the_snapshot_holds_the_block_round_sessions_and_days(self):
+        dashboard = Mock()
+        dashboard.state.return_value = {
+            "timer": {"phase": "focus", "remainingSeconds": 60, "totalSeconds": 1500,
+                      "round": 2, "learningSeconds": 840},
+            "stats": {"demo": False, "todaySeconds": 900, "weekSeconds": 4000, "sessions": 5,
+                      "days": [{"date": "2026-11-30", "seconds": 3100},
+                               {"date": "2026-12-01", "seconds": 900}]}}
+
+        instructions = answer_instructions(dashboard, None)
+        snapshot = json.loads(instructions.split("Snapshot when the question ended: ")[1])
+
+        self.assertEqual(snapshot["focus_seconds_this_block"], 840)
+        self.assertEqual(snapshot["timer_total_seconds"], 1500)
+        self.assertEqual(snapshot["round"], 2)
+        self.assertEqual(snapshot["sessions_this_week"], 5)
+        self.assertEqual(snapshot["focus_seconds_by_day_this_week"],
+                         {"2026-11-30": 3100, "2026-12-01": 900})
+
+    def test_demo_numbers_stay_out_of_the_snapshot(self):
+        dashboard = Mock()
+        dashboard.state.return_value = {
+            "timer": {"phase": "idle", "remainingSeconds": 0, "totalSeconds": 0,
+                      "round": 0, "learningSeconds": None},
+            "stats": {"demo": True, "todaySeconds": 5, "weekSeconds": 5, "sessions": 3,
+                      "days": [{"date": "2026-11-30", "seconds": 5}]}}
+
+        instructions = answer_instructions(dashboard, None)
+        snapshot = json.loads(instructions.split("Snapshot when the question ended: ")[1])
+
+        self.assertIsNone(snapshot["focus_seconds_this_block"])
+        self.assertEqual(snapshot["sessions_this_week"], 0)
+        self.assertEqual(snapshot["focus_seconds_by_day_this_week"], {"2026-11-30": 0})
 
     def test_reads_only_a_plain_key(self):
         with tempfile.TemporaryDirectory() as directory:
