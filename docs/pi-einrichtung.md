@@ -260,6 +260,8 @@ Modell und Pakete liegen auf unserem Pi schon (05.12.2026). Damit hört `scripts
 
 Für Antworten die ID eines ElevenAgents-Agenten und einen API-Key mit ElevenAgents-Zugriff hinterlegen. Der Agent braucht signierte URLs, kein erstes gesprochenes Wort, PCM mit 24 kHz für Ein- und Ausgabe sowie die Ereignisse `audio`, `user_transcript`, `agent_response` und `agent_response_complete`. Der Key gehört nicht ins Repo.
 
+Damit der Agent die gespeicherte Persona übernimmt, im Systemprompt `{{clio_persona}}` als Stilvorgabe für Wortwahl und Sprechweise verwenden. Für die Variable `clio_persona` den Standardwert `Default desk cat` hinterlegen. Clio sendet die aktuelle Persona zu Beginn jeder Sprachanfrage.
+
 ```bash
 mkdir -p ~/.config/clio
 printf '%s\n' 'agent_DEINE_ID' > ~/.config/clio/elevenlabs-agent-id

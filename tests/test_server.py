@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 from clio.dashboard_link import DashboardLink
 from clio.learning import Settings
 from clio.server.dashboard import Conflict, Dashboard
-from clio.server.persona_audio import CLIPS, _mono_pcm
+from clio.server.persona_audio import CLIPS, ElevenLabsPhrases, _mono_pcm
 from clio.server.web import RequestHandler, create_server
 
 NOON = int(datetime(2026, 12, 2, 12).timestamp())  # Mittwoch
@@ -31,6 +31,16 @@ def report(learning=None, reason=None, level=0, interruption=0, eye_phase="atten
 
 
 class PersonaAudioFormatTest(unittest.TestCase):
+    @patch.object(ElevenLabsPhrases, "_generate", return_value=b"12")
+    def test_freeform_persona_reaches_the_provider_as_performance_direction(self, generate):
+        clips = ElevenLabsPhrases(lambda: "fake-key", "voice")("An exhausted detective with long [dramatic] pauses")
+        requests = [call.args[1]["text"] for call in generate.call_args_list]
+        self.assertIn("An exhausted detective with long dramatic pauses", requests[0])
+        cue = "[In character: An exhausted detective with long dramatic pauses] "
+        self.assertTrue(requests[1].startswith(cue + "Hey."))
+        self.assertTrue(requests[2].startswith(cue + "Come back."))
+        self.assertEqual(clips["return-to-desk"], b"12")
+
     def test_downmixes_the_provider_stereo_meow_without_changing_its_length(self):
         buffer = io.BytesIO()
         with wave.open(buffer, "wb") as clip:

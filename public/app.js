@@ -346,15 +346,16 @@ function renderPersona() {
   const description = find('#phrase-status');
   const message = {
     bundled: 'Playing the original Clio clips. Save a persona to generate your own.',
-    generating: 'Generating your three clips. You can play the previous set while you wait.',
-    ready: 'Your generated clips are ready.',
+    generating: 'Generating previews for your saved persona…',
+    ready: 'Previews for your saved persona are ready.',
   }[phrases?.status] ?? phrases?.message;
   if (description.textContent !== (message ?? '')) description.textContent = message ?? '';
-  const canPlay = online && state?.settings.active && !state.settings.silentMode;
+  const canPlay = online && state?.settings.active && !state.settings.silentMode && phrases?.status !== 'generating';
   if (!canPlay) stopPhrase();
   for (const button of phraseButtons) {
     button.disabled = !canPlay;
-    button.title = canPlay ? '' : 'Activate Clio and turn off Silent mode to listen';
+    button.title = canPlay ? '' : phrases?.status === 'generating' ? 'Generating the new previews'
+      : 'Activate Clio and turn off Silent mode to listen';
     const playing = playingPhrase === button.dataset.phrase;
     button.setAttribute('aria-pressed', String(playing));
     button.querySelector('use').setAttribute('href', playing ? '#icon-stop' : '#icon-play');
@@ -526,7 +527,7 @@ personaForm.addEventListener('submit', (event) => {
   event.preventDefault();
   update('/api/settings', 'PUT', { persona: personaText.value }, () => {
     personaEdited = false;
-    showNotice('Persona saved.');
+    showNotice('Persona saved for your next conversation.');
   });
 });
 for (const button of phraseButtons) {

@@ -20,7 +20,8 @@ RETRY_SECONDS = 5
 REALTIME_INSTRUCTIONS = (
     "You are Clio, a little desktop productivity cat. "
     "Answer the question directly in the user's language in one or two short sentences. "
-    "Use a gentle, playful tone. The device plays a kitten sound before you speak. "
+    "Use a gentle, playful tone by default. When a persona is set, make the wording and delivery reflect it. "
+    "The device plays a kitten sound before you speak. "
     "For questions about Clio's timer or productivity, use the device snapshot below. "
     "Convert seconds to minutes and seconds when helpful. Idle means no timer is running. "
     "You have read-only access to the snapshot and cannot change the timer or settings. "
@@ -44,6 +45,12 @@ class PreviousTurn:
     answer: str
 
 
+@dataclass(frozen=True)
+class AnswerContext:
+    snapshot: str
+    persona: str
+
+
 def read_api_key(path: str) -> str:
     try:
         with open(path, encoding="utf-8") as file:
@@ -60,7 +67,7 @@ def read_api_key(path: str) -> str:
     return key
 
 
-def answer_context(dashboard, history: tuple[PreviousTurn, ...]) -> str:
+def answer_context(dashboard, history: tuple[PreviousTurn, ...]) -> AnswerContext:
     state = dashboard.state(int(time.time()))
     timer, stats = state["timer"], state["stats"]
     context = {
@@ -71,12 +78,10 @@ def answer_context(dashboard, history: tuple[PreviousTurn, ...]) -> str:
     }
     snapshot = "Clio snapshot when the question ended: " + json.dumps(context)
     persona = state["settings"]["persona"]
-    if persona:
-        snapshot += "\nUse this persona as style guidance only: " + json.dumps(persona)
     if history:
         dialogue = [{"question": turn.question, "answer": turn.answer} for turn in history]
         snapshot += "\nEarlier dialogue for context only: " + json.dumps(dialogue)
-    return snapshot
+    return AnswerContext(snapshot, persona)
 
 
 class VoiceQuestions:
@@ -130,8 +135,12 @@ class VoiceQuestions:
 
         def ask(question, context, allowed):
             if config.agent_id:
-                return request_agent_answer(key, config.agent_id, question, context, allowed)
-            return request_voice_answer(key, config.voice, question, REALTIME_INSTRUCTIONS + context, allowed)
+                return request_agent_answer(key, config.agent_id, question, context.snapshot, allowed,
+                                            persona=context.persona)
+            instructions = REALTIME_INSTRUCTIONS
+            if context.persona:
+                instructions += "\nUse this persona for your wording and delivery only: " + json.dumps(context.persona)
+            return request_voice_answer(key, config.voice, question, instructions + "\n" + context.snapshot, allowed)
 
         stop_recognizers = None
         if key and config.duplex:

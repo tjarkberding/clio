@@ -308,7 +308,7 @@ def _collect_agent_reply(connection, guard, question) -> VoiceAnswer:
 
 
 def request_agent_answer(api_key: str, agent_id: str, question: bytes, context: str, allowed,
-                         request=_request, connect=_connect) -> VoiceAnswer:
+                         request=_request, connect=_connect, *, persona: str = "") -> VoiceAnswer:
     """Send the recorded post-wake question to a private ElevenAgents persona."""
     if not question or len(question) % 2 or len(question) > MAX_QUESTION:
         raise RuntimeError("Invalid microphone audio for ElevenLabs")
@@ -318,7 +318,10 @@ def request_agent_answer(api_key: str, agent_id: str, question: bytes, context: 
     guard = _Guard(allowed)
     url = _signed_agent_url(api_key, agent_id, guard, request)
     with connect(url, None, guard.remaining(CONNECT_TIMEOUT)) as connection:
-        _send(connection, guard, {"type": "conversation_initiation_client_data"})
+        _send(connection, guard, {
+            "type": "conversation_initiation_client_data",
+            "dynamic_variables": {"clio_persona": persona or "Default desk cat"},
+        })
         for event in _agent_events(connection, guard, guard.deadline):
             if event["type"] == "conversation_initiation_metadata":
                 formats = _event_data(event, "conversation_initiation_metadata_event")

@@ -218,14 +218,17 @@ class AgentVoiceTest(unittest.TestCase):
         question = b"ab" * 2400
 
         answer = request_agent_answer("test_key", "agent_example", question, "remaining_seconds: 60",
-                                     lambda: True, request=request, connect=connect)
+                                     lambda: True, request=request, connect=connect,
+                                     persona="A patient librarian with a dry wit")
 
         http = request.call_args.args[0]
         self.assertEqual(http.full_url, "https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=agent_example")
         self.assertEqual(http.get_header("Xi-api-key"), "test_key")
         self.assertEqual(connect.call_args.args[:2], (self.signed_url, None))
         self.assertEqual(connection.sent[:3], [
-            {"type": "conversation_initiation_client_data"}, {"type": "pong", "event_id": 6},
+            {"type": "conversation_initiation_client_data",
+             "dynamic_variables": {"clio_persona": "A patient librarian with a dry wit"}},
+            {"type": "pong", "event_id": 6},
             {"type": "contextual_update", "text": "remaining_seconds: 60"},
         ])
         sent = b"".join(base64.b64decode(event["user_audio_chunk"]) for event in connection.sent[3:])
@@ -263,7 +266,8 @@ class AgentVoiceTest(unittest.TestCase):
             request_agent_answer("test_key", "agent_example", b"ab", "context", lambda: True,
                                  request=lambda *_: json.dumps({"signed_url": self.signed_url}).encode(),
                                  connect=lambda *_: connection)
-        self.assertEqual(connection.sent, [{"type": "conversation_initiation_client_data"}])
+        self.assertEqual(connection.sent, [{"type": "conversation_initiation_client_data",
+                                            "dynamic_variables": {"clio_persona": "Default desk cat"}}])
 
 
 class VoicePlaybackTest(unittest.TestCase):
@@ -394,10 +398,10 @@ class AnswerTest(unittest.TestCase):
         wake.assert_called_once()
         self.assertEqual([call.kwargs["wait_seconds"] for call in record.call_args_list], [5, 8, 8, 8])
         self.assertEqual([call.args[0] for call in ask.call_args_list], [b"ab", b"cd", b"ef"])
-        self.assertNotIn("Earlier dialogue", ask.call_args_list[0].args[1])
-        self.assertIn("First answer", ask.call_args_list[1].args[1])
-        self.assertIn("First answer", ask.call_args_list[2].args[1])
-        self.assertIn("Second answer", ask.call_args_list[2].args[1])
+        self.assertNotIn("Earlier dialogue", ask.call_args_list[0].args[1].snapshot)
+        self.assertIn("First answer", ask.call_args_list[1].args[1].snapshot)
+        self.assertIn("First answer", ask.call_args_list[2].args[1].snapshot)
+        self.assertIn("Second answer", ask.call_args_list[2].args[1].snapshot)
         self.assertEqual(self.dashboard.end_voice_question.call_count, 4)
         self.assertEqual(recorder.return_value.close.call_count, 4)
 
@@ -436,8 +440,8 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(turn, (VoiceAnswer(b"reply", "New question", "New reply"), ()))
         self.assertTrue(old_cancelled.wait(1))
         self.assertEqual(record.call_args_list[1].args[3], b"audio after second wake word")
-        self.assertIn("prior", requests[0][1])
-        self.assertNotIn("prior", requests[1][1])
+        self.assertIn("prior", requests[0][1].snapshot)
+        self.assertNotIn("prior", requests[1][1].snapshot)
         self.dashboard.speak_voice_answer.assert_called_once_with(b"reply", text="New reply")
         self.dashboard.end_voice_question.assert_called_once_with(False)
         self.assertEqual([c.args[0] for c in self.dashboard.set_voice_question_status.call_args_list],
@@ -498,10 +502,10 @@ class AnswerTest(unittest.TestCase):
             "stats": {"demo": False, "todaySeconds": 0, "weekSeconds": 0},
             "settings": {"persona": "cheeky \"cat\""}}
 
-        text = answer_context(dashboard, ())
+        context = answer_context(dashboard, ())
 
-        self.assertIn('style guidance only', text)
-        self.assertIn('"cheeky \\"cat\\""', text)
+        self.assertEqual(context.persona, 'cheeky "cat"')
+        self.assertNotIn('cheeky', context.snapshot)
 
     def test_reads_only_a_plain_key(self):
         with tempfile.TemporaryDirectory() as directory:

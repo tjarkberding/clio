@@ -18,7 +18,7 @@ from .realtime_voice import _NoRedirect
 from .voice_playback import ANSWER_RATE
 
 CLIPS = ("refocus", "return-to-desk", "meow")
-PACK_VERSION = 2
+PACK_VERSION = 3
 MAX_AUDIO_FRAMES = ANSWER_RATE * 15
 MAX_WAV_BYTES = MAX_AUDIO_FRAMES * 4 + 4096
 
@@ -30,17 +30,12 @@ class ElevenLabsPhrases:
 
     def __call__(self, persona: str) -> dict[str, bytes]:
         key = self._read_key()
-        tone, meow_style = "playfully", "cheerful and soft"
-        # Use the persona as delivery guidance. Keep the two reminder lines fixed.
-        if re.search(r"\b(calm|soft|gentle|quiet|ruhig|sanft|leise)\b", persona, re.I):
-            tone, meow_style = "softly", "soft and sweet"
-        elif re.search(r"\b(cheeky|tease|sassy|frech|neckisch)\b", persona, re.I):
-            tone, meow_style = "mischievously", "playfully insistent"
-        elif re.search(r"\b(energetic|excited|enthusiastic|cheer|lebhaft|begeistert)\b", persona, re.I):
-            tone, meow_style = "excited", "bright and bouncy"
+        # Keep the full performance direction inside one audio tag, separate from the spoken line.
+        direction = " ".join(re.sub(r"[\[\]]", " ", persona).split())
+        delivery = direction or "playful, gentle, and encouraging"
         meow = self._generate("sound-generation", {
-            "text": f"One short, cute, very high-pitched tiny kitten meow, {meow_style}. "
-                    "Clean close-up recording, no background, no speech, no music.",
+            "text": f"One short, cute, high-pitched kitten meow. Match its mood and energy to this "
+                    f"character direction: {delivery}. Clean close-up recording, no speech or music.",
             "model_id": "eleven_text_to_sound_v2", "duration_seconds": 0.9,
         }, key)
         clips = {"meow": meow}
@@ -49,7 +44,7 @@ class ElevenLabsPhrases:
             "Come back. Your focus block is still running.",
         )):
             pcm = self._generate(f"text-to-speech/{quote(self._voice_id, safe='')}", {
-                "text": f"[{tone}] {line}", "model_id": "eleven_v4",
+                "text": f"[In character: {delivery}] {line}", "model_id": "eleven_v4",
             }, key)
             clips[name] = meow + bytes(ANSWER_RATE // 5) + pcm if name == "refocus" else pcm
         return clips
