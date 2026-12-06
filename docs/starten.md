@@ -10,7 +10,7 @@ So startest du den Companion samt Dashboard auf dem Pi. Alle Befehle laufen in P
 - Tailscale läuft auf dem Laptop. Ohne Tailscale: [LAN-Kabel](pi-zugang.md#ohne-tailscale-lan-kabel), dann `clio@clio.local` statt der Adresse.
 - Im Team absprechen: Die Kamera kann nur ein Programm gleichzeitig verwenden.
 - Bluetooth-Lautsprecher einschalten, am Strom lassen und [verbinden](pi-einrichtung.md#ansage-über-bluetooth).
-- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio): einmal Vosk und das Modell einrichten (auf unserem Pi erledigt). Clio hört dann dauerhaft zu, auch ohne laufenden Timer; Antworten gibt es noch nicht. Dem Team sagen, dass ein Mikrofon läuft.
+- Für [Fragen mit „Hey Clio“](pi-einrichtung.md#fragen-mit-hey-clio) einmal Vosk, das Modell und den ElevenLabs-Agenten einrichten. Clio hört dann auch ohne laufenden Timer auf das Weckwort. Dem Team sagen, dass ein Mikrofon läuft.
 
 ## 1. Starten
 
@@ -44,7 +44,7 @@ Im Dashboard **Start focus** drücken und dabei 3 Sekunden in die Arbeitsrichtun
 
 Länge von Lernblock und Pause stellst du im Dashboard unter *Pomodoro* ein, auch bei `--demo`.
 
-Wer „Hey Clio“ sagt, sieht in den [Konsolenausgaben](#wenn-es-nicht-geht) `Clio heard “Hey Clio”.`; sonst passiert noch nichts.
+Sage „Hey Clio“ und stell deine Frage. Nach dem Miauen und der Antwort hört Clio acht Sekunden lang auf eine Nachfrage. Nach einer Pause von acht Sekunden braucht es wieder „Hey Clio“. Die Augen zeigen Zuhören, Nachdenken und Sprechen. Ohne API-Key erscheint nur `Clio heard “Hey Clio”.` im [Log](#wenn-es-nicht-geht).
 
 ## 4. Beenden
 

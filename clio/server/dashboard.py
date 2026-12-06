@@ -320,12 +320,12 @@ class Dashboard:
     def set_microphone_open(self, is_open: bool) -> None:
         self._playback.set_microphone_open(is_open)
 
-    def begin_voice_question(self) -> bool:
+    def begin_voice_question(self, *, follow_up=False) -> bool:
         with self._lock:
             if (not self._settings["active"] or self._settings["silentMode"]
                     or not self._playback.begin_question()):
                 return False
-            self._question_status = "listening"
+            self._question_status = "followUp" if follow_up else "listening"
             return True
 
     def voice_question_allowed(self) -> bool:
@@ -334,9 +334,9 @@ class Dashboard:
     def cancel_voice_question(self) -> None:
         self._playback.cancel_question()
 
-    def speak_voice_answer(self, pcm: bytes) -> None:
+    def speak_voice_answer(self, pcm: bytes, *, text="", duplex=False) -> None:
         self.set_voice_question_status("speaking")
-        self._playback.speak_answer(pcm)  # ohne Sperre, dauert bis zum Ende der Antwort
+        self._playback.speak_answer(pcm, text=text, duplex=duplex)  # ohne Sperre, dauert bis zum Ende der Antwort
 
     def end_voice_question(self, failed: bool) -> None:
         with self._lock:
@@ -527,7 +527,8 @@ class Dashboard:
                        "tracking": self._companion_tracking, "detection": shown},
             "voice": {"cue": self._cue, "sequence": self._voice_sequence,
                       "localPlayback": self._playback.enabled,
-                      "question": self._question_status},
+                      "question": self._question_status,
+                      "expression": self._playback.speaking_expression() if self._question_status == "speaking" else None},
             "stats": self._statistics(now, week),
         })
 

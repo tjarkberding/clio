@@ -112,6 +112,27 @@ class DashboardLinkTest(unittest.TestCase):
 
         self.assertEqual([call.args for call in eyes.set_face_art.call_args_list], [("cat",), ("pixel",)])
 
+    def test_voice_status_drives_the_physical_eyes_and_then_restores_focus_art(self):
+        with Dashboard() as dashboard:
+            dashboard.play(0, 0.5)
+            for now, status, expected in (
+                (1, "listening", EyePhase.LISTENING), (2, "thinking", EyePhase.THINKING),
+                (3, "speaking", EyePhase.SPEAKING), (4, "followUp", EyePhase.LISTENING),
+            ):
+                dashboard.voice = status
+                dashboard.link.frame(now, True, 0, None, None)
+                dashboard.eyes.show_phase.assert_called_with(expected)
+            dashboard.voice = "speaking"
+            for now, expression, expected in (
+                (4.5, "gentle", EyePhase.SPEAKING_GENTLE), (5, "bright", EyePhase.SPEAKING_BRIGHT),
+            ):
+                dashboard.voice_expression = expression
+                dashboard.link.frame(now, True, 0, None, None)
+                dashboard.eyes.show_phase.assert_called_with(expected)
+            dashboard.voice = "ready"
+            dashboard.link.frame(6, True, 0, None, None)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.ATTENTIVE, None)
+
     def test_publishes_main_learning_time_after_a_retroactive_deduction(self):
         reports = []
         eyes = Mock()
@@ -304,6 +325,8 @@ class Dashboard:
         self.follow_face = followFace
         self.block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
         self.timer = "focus"
+        self.voice = "ready"
+        self.voice_expression = None
         self.active = True
         self.reports = []
         self.eyes = Mock()
@@ -333,7 +356,8 @@ class Dashboard:
     def _exchange(self, request, **_):
         if isinstance(request, str):
             payload = {"settings": {"faceArt": "cat", "followFace": self.follow_face},
-                       "timer": {"phase": self.timer}}
+                       "timer": {"phase": self.timer},
+                       "voice": {"question": self.voice, "expression": self.voice_expression}}
         else:
             self.reports.append(json.loads(request.data))
             payload = {"tracking": True, "active": self.active, "block": self.block}

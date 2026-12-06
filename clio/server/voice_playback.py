@@ -1,16 +1,49 @@
 """Spielt Ansagen und Antworten mit aplay auf dem Lautsprecher."""
 
+import os
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import wave
+from array import array
 from pathlib import Path
+from statistics import median
 
 ANSWER_RATE = 24000
 ANSWER_TIMEOUT = 40.0
 STOP_TIMEOUT = 0.25
+EXPRESSION_SECONDS = 1.1
+ECHO_CANCELLED_SPEAKER = "clio_echo_sink"
+_GENTLE_WORDS = re.compile(r"\b(i.m sorry|take your time|that.s hard|tut mir leid|lass dir zeit)\b", re.I)
+_BRIGHT_WORDS = re.compile(r"\b(great job|well done|fantastic|wonderful|wunderbar|gut gemacht)\b", re.I)
+
+
+def speech_expressions(pcm: bytes, text: str) -> tuple[str, ...]:
+    samples = array("h", pcm)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    window = int(ANSWER_RATE * EXPRESSION_SECONDS)
+    levels = []
+    for offset in range(0, len(samples), window):
+        chunk = samples[offset:offset + window]
+        levels.append((sum(sample * sample for sample in chunk) / len(chunk)) ** 0.5)
+    reference = median(level for level in levels if level >= 400) if any(level >= 400 for level in levels) else 400
+    gentle = bool(_GENTLE_WORDS.search(text))
+    bright = "!" in text or bool(_BRIGHT_WORDS.search(text))
+    return tuple("gentle" if level < 0.64 * reference or (gentle and level < 1.2 * reference)
+                 else "bright" if level > 1.3 * reference or (bright and level >= 0.9 * reference)
+                 else "neutral" for level in levels)
+
+
+def _clip_duration(path: Path) -> float:
+    try:
+        with wave.open(str(path), "rb") as clip:
+            return clip.getnframes() / clip.getframerate()
+    except (OSError, EOFError, wave.Error):
+        return 0
 
 
 class VoicePlayback:
@@ -32,6 +65,8 @@ class VoicePlayback:
         self._player: subprocess.Popen | None = None
         self._question = False
         self._cancelled = False
+        self._expressions: tuple[str, ...] = ()
+        self._answer_started = 0.0
 
     @property
     def enabled(self) -> bool:
@@ -78,10 +113,13 @@ class VoicePlayback:
         with self._lock:
             return self._question and not self._cancelled
 
-    def speak_answer(self, pcm: bytes) -> None:
+    def speak_answer(self, pcm: bytes, *, text="", duplex=False) -> None:
         """Miaut und spricht die Antwort (PCM, 16 Bit, mono, 24 kHz); kehrt am Ende zurück."""
         if not self.enabled or not pcm:
             return
+        expressions = speech_expressions(pcm, text)
+        meow = self._directory / "meow.wav"
+        meow_seconds = _clip_duration(meow)
         with tempfile.TemporaryFile() as answer:
             with wave.open(answer, "wb") as out:
                 out.setnchannels(1)
@@ -93,9 +131,12 @@ class VoicePlayback:
                 if not self._question or self._cancelled:
                     return
                 # aplay liest nach dem Miauen die Antwort von der Standardeingabe.
-                if not self._start(self._directory / "meow.wav", answer):
+                delay = 0 if duplex else self._switch_delay()
+                if not self._start(meow, answer, duplex=duplex):
                     raise RuntimeError("Could not start Clio's answer playback.")
                 player = self._player
+                self._expressions = expressions
+                self._answer_started = time.monotonic() + delay + meow_seconds
             try:
                 result = player.wait(ANSWER_TIMEOUT)
             except subprocess.TimeoutExpired:
@@ -114,6 +155,14 @@ class VoicePlayback:
     def end_question(self) -> None:
         with self._lock:
             self._question = False
+            self._expressions = ()
+
+    def speaking_expression(self) -> str:
+        with self._lock:
+            elapsed = time.monotonic() - self._answer_started
+            if self._cancelled or not self._expressions or elapsed < 0:
+                return "neutral"
+            return self._expressions[min(len(self._expressions) - 1, int(elapsed / EXPRESSION_SECONDS))]
 
     def close(self) -> None:
         with self._lock:
@@ -130,17 +179,22 @@ class VoicePlayback:
         if self._playing():
             self._player.terminate()
 
-    def _start(self, file: Path, answer=None) -> bool:
+    def _start(self, file: Path, answer=None, *, duplex=False) -> bool:
         if not file.is_file():
             print(f"Clio voice clip is unavailable: {file}", file=sys.stderr, flush=True)
             return False
-        command = ["aplay", "-q", "-D", self._device, "--", str(file)] + (["-"] if answer else [])
-        delay = self._switch_delay()
+        device = "pipewire" if duplex else self._device
+        command = ["aplay", "-q", "-D", device, "--", str(file)] + (["-"] if answer else [])
+        options = {}
+        if duplex:
+            command.insert(2, "--buffer-time=80000")
+            options["env"] = {**os.environ, "PIPEWIRE_NODE": ECHO_CANCELLED_SPEAKER}
+        delay = 0 if duplex else self._switch_delay()
         if delay:
             # Gilt ab sofort als Wiedergabe, damit der Zuhörer das Mikrofon schließt.
             command = ["sh", "-c", 'sleep "$0" && exec "$@"', f"{delay:.1f}"] + command
         try:
-            self._player = subprocess.Popen(command, stdin=answer)
+            self._player = subprocess.Popen(command, stdin=answer, **options)
         except OSError as error:
             print(f"Clio could not start aplay: {error}", file=sys.stderr, flush=True)
             return False
