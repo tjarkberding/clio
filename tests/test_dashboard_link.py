@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 from clio.companion_eyes import EyePhase
 from clio.dashboard_link import DashboardLink
 from clio.learning import Reason, Settings
+from clio.roarm_flag import RoArmFlag
 
 
 class DashboardLinkTest(unittest.TestCase):
@@ -274,6 +275,60 @@ class DashboardLinkTest(unittest.TestCase):
             dashboard.play(45.1, 46, yaw=50)
             dashboard.eyes.report_level.assert_called_with(0)
 
+    def test_flag_follows_distraction_and_appeasement_even_with_a_voice_overlay(self):
+        connection = Mock(write=Mock(side_effect=len))
+        flag = RoArmFlag(connection, rest_degrees=5, raised_degrees=45, ready_at=0)
+        with Dashboard(flag=flag) as dashboard:
+            dashboard.voice = "speaking"
+            dashboard.play(0, 1.9, phone_visible=True)
+            connection.write.assert_not_called()
+
+            dashboard.play(2, 3, phone_visible=True)
+            dashboard.eyes.show_phase.assert_called_with(EyePhase.SPEAKING)
+            self.assertTrue(dashboard.link.is_angry)
+            self.assertEqual(connection.write.call_count, 1)
+
+            dashboard.play(3.1, 4.5, phone_visible=True, thumb_found=True)
+            dashboard.play(4.6, 5, phone_visible=True, thumb_found=False)
+            self.assertFalse(dashboard.link.is_angry)
+            self.assertEqual(connection.write.call_count, 2)
+
+            dashboard.play(5.1, 6)
+            dashboard.play(6.1, 16, present=False, yaw=None)
+            self.assertEqual(connection.write.call_count, 2)
+            dashboard.play(16.1, 18, present=False, yaw=None)
+            self.assertTrue(dashboard.link.is_angry)
+            self.assertEqual(connection.write.call_count, 3)
+
+            dashboard.block, dashboard.timer = None, "break"
+            dashboard.play(18.1, 19, present=False, yaw=None)
+
+        commands = [json.loads(call.args[0]) for call in connection.write.call_args_list]
+        self.assertEqual([(cmd["T"], cmd["joint"], cmd["angle"]) for cmd in commands],
+                         [(121, 3, 45), (121, 3, 5), (121, 3, 45), (121, 3, 5)])
+
+    def test_flag_cannot_raise_while_the_companion_is_inactive_or_offline(self):
+        connection = Mock(write=Mock(side_effect=len))
+        flag = RoArmFlag(connection, rest_degrees=5, raised_degrees=45, ready_at=0)
+        with Dashboard(flag=flag) as dashboard:
+            dashboard.active = False
+            dashboard.play(0, 3, phone_visible=True)
+            self.assertTrue(dashboard.link.is_angry)
+            connection.write.assert_not_called()
+
+            dashboard.active = True
+            dashboard.play(3.1, 4)
+            dashboard.online = False
+            dashboard.play(4.1, 7, phone_visible=True)
+            self.assertTrue(dashboard.link.is_angry)
+            connection.write.assert_not_called()
+
+            dashboard.online = True
+            dashboard.play(7.1, 8, phone_visible=True)
+
+        connection.write.assert_called_once()
+        self.assertEqual(json.loads(connection.write.call_args.args[0])["angle"], 45)
+
     def test_phone_timing_resets_on_a_negative_frame_and_waits_for_a_new_positive_sample(self):
         with Dashboard() as dashboard:
             dashboard.play(0, 0.5)
@@ -361,14 +416,16 @@ class DashboardLinkTest(unittest.TestCase):
 class Dashboard:
     """Ein simuliertes Dashboard mit laufendem Fokusblock und simulierter Zeit."""
 
-    def __init__(self, settings=Settings(working_direction_degrees=0), followFace=False):
+    def __init__(self, settings=Settings(working_direction_degrees=0), followFace=False, flag=None):
         self.settings = settings
         self.follow_face = followFace
+        self.flag = flag
         self.block = {"id": 1, "endsAt": 1060, "learningSeconds": 0}
         self.timer = "focus"
         self.voice = "ready"
         self.voice_expression = None
         self.active = True
+        self.online = True
         self.reports = []
         self.eyes = Mock()
         self.ended = Mock()
@@ -382,7 +439,7 @@ class Dashboard:
         ]
         for active in self._patches:
             active.start()
-        self.link = DashboardLink("http://dashboard", self.eyes, self.settings, report_end=self.ended)
+        self.link = DashboardLink("http://dashboard", self.eyes, self.settings, report_end=self.ended, flag=self.flag)
         return self
 
     def __exit__(self, *_):
@@ -397,6 +454,8 @@ class Dashboard:
                             thumb_found=thumb_found)
 
     def _exchange(self, request, **_):
+        if not self.online:
+            raise OSError("Dashboard offline")
         if isinstance(request, str):
             payload = {"settings": {"faceArt": "cat", "followFace": self.follow_face},
                        "timer": {"phase": self.timer},

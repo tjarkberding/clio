@@ -83,6 +83,8 @@ python -m clio --dashboard-url http://127.0.0.1:8080
 
 On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. Spoken reminders play on the Pi's default audio output unless you set `CLIO_LOCAL_AUDIO=0`, and the red LED on GPIO 17 lights up at the third escalation level ([hardware setup](docs/pi-einrichtung.md#rotes-licht)). `scripts/clio.sh stop`, `status` and `logs` manage them. Step-by-step instructions (German): [docs/starten.md](docs/starten.md). The services last until you stop them or reboot the Pi.
 
+For the stationary RoArm flag setup, enable the flag on the Companion with its USB port and calibrated elbow positions. Clio raises the flag once per angry episode and lowers it when the episode ends. [RoArm flag setup](docs/pi-einrichtung.md#roarm-fahne)
+
 Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they differ from the defaults. You can also set `CLIO_DASHBOARD_URL` in the Companion's environment. Running `python -m clio` without a dashboard URL keeps the standalone hardware test.
 
 The header shows **Clio connected** while the Pi reports, and the Companion tab shows the current eye state. Start, skip, and end focus blocks with the dashboard's Focus controls. During a focus block, the Python Companion reports its cumulative learning time, including deductions determined by the detection logic. Home and Stats use that measured total. The Focus tab shows learning time next to elapsed time. Each block is assigned to its start date for daily and weekly statistics.
