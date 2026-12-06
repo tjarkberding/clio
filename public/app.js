@@ -54,13 +54,17 @@ const wakeForm = find('#wake-form');
 const wakeInput = find('#wake-phrase');
 const personaForm = find('#persona-form');
 const personaText = find('#persona-text');
+const speechVoice = find('#speech-voice');
 const phraseAudio = find('#phrase-audio');
+const timerAudio = new Audio();
 const phraseButtons = findAll('[data-phrase]');
 const artButton = find('#art-button');
 const artList = find('#art-list');
 const chips = find('#phase-chips');
 const notice = find('#notice');
 const voiceQuestion = find('#voice-question');
+const roarmCheck = find('#roarm-check');
+const roarmStatus = find('#roarm-status');
 const weekPrevious = find('#week-prev');
 const weekNext = find('#week-next');
 const weekCurrent = find('#week-current');
@@ -77,6 +81,7 @@ const questionMessages = (phrase) => ({
 });
 let state;
 let online = false;
+let checkingRoArm = false;
 let writing = false;
 let polling = false;
 let generation = 0;
@@ -84,6 +89,7 @@ let timingEdited = false;
 let phraseEdited = false;
 let personaEdited = false;
 let previewJob;
+let lastTimerCue;
 let pointer;
 let chartKey = '';
 let noticeTimer;
@@ -345,18 +351,22 @@ function stopPhrase() {
 function renderPersona() {
   const disabled = !online || writing;
   personaText.disabled = disabled;
+  speechVoice.disabled = disabled;
   personaForm.querySelector('button[type="submit"]').disabled = disabled;
-  if (state && !personaEdited) personaText.value = state.settings.persona ?? '';
+  if (state && !personaEdited) {
+    personaText.value = state.settings.persona ?? '';
+    speechVoice.value = state.settings.speechVoice ?? 'jade';
+  }
   find('#persona-count').textContent = `${personaText.value.length} / 500`;
   const phrases = state?.voice?.phrases;
   const description = find('#phrase-status');
   const savedMessage = {
     bundled: 'Playing the original Clio clips. Save a persona to generate your own.',
-    generating: 'Generating previews for your saved persona…',
-    ready: 'Previews for your saved persona are ready.',
+    generating: 'Preparing clips for your saved voice and persona…',
+    ready: 'Previews for your saved voice and persona are ready.',
   }[phrases?.status] ?? phrases?.message;
   const message = previewJob?.pending ? 'Preparing this preview…'
-    : personaEdited ? 'Play to preview this draft. Save to use it in conversations and reminders.' : savedMessage;
+    : personaEdited ? 'Play to preview these settings, or save to keep them.' : savedMessage;
   if (description.textContent !== (message ?? '')) description.textContent = message ?? '';
   const canPlay = online && state?.settings.active && !state.settings.silentMode && phrases?.status !== 'generating';
   if (!canPlay) stopPhrase();
@@ -372,6 +382,7 @@ function renderPersona() {
 
 function renderControls() {
   renderConnection();
+  roarmCheck.disabled = !online || checkingRoArm;
   const disabled = !online || writing;
   for (const input of settingsControls) {
     input.disabled = disabled;
@@ -450,6 +461,26 @@ async function request(path, method = 'GET', body) {
   return result;
 }
 
+roarmCheck.addEventListener('click', async () => {
+  checkingRoArm = true;
+  roarmCheck.disabled = true;
+  roarmStatus.textContent = 'Checking the USB connection…';
+  try {
+    const result = await request('/api/roarm/usb');
+    roarmStatus.textContent = {
+      detected: `Flag controller detected · ${result.port}`,
+      missing: 'Connect the flag controller via USB and check again.',
+      unidentified: `USB serial ports found · ${result.ports.join(', ')}. Confirm which port belongs to the flag controller.`,
+      unavailable: 'USB port discovery is unavailable on this dashboard.',
+    }[result.status];
+  } catch (error) {
+    roarmStatus.textContent = error.message;
+  } finally {
+    checkingRoArm = false;
+    roarmCheck.disabled = !online;
+  }
+});
+
 function showNotice(message = '', error = false) {
   window.clearTimeout(noticeTimer);
   notice.dataset.tone = error ? 'error' : 'success';
@@ -461,8 +492,23 @@ function showNotice(message = '', error = false) {
 // Only the Stats page looks at other weeks; everywhere else shows the current one.
 const weekQuery = () => (route === 'stats' ? weekOffset : 0);
 
+function playTimerCue({ settings, voice }) {
+  const cue = voice.timerCue;
+  const previous = lastTimerCue;
+  lastTimerCue = cue?.id ?? null;
+  if (!cue || voice.localPlayback || !settings.active || settings.silentMode) {
+    timerAudio.pause();
+    return;
+  }
+  if (previous !== undefined && cue.id !== previous && !previewJob) {
+    timerAudio.src = `/audio/${encodeURIComponent(cue.clip)}.wav`;
+    timerAudio.play().catch(() => {});
+  }
+}
+
 async function refresh(force = false) {
-  if (writing || (!force && (document.hidden || polling))) return;
+  const browserTiming = state?.voice.localPlayback === false && state.timer.phase !== 'idle';
+  if (writing || (!force && (polling || (document.hidden && !browserTiming)))) return;
   const revision = generation;
   const speakerId = previewJob?.speakerId;
   polling = true;
@@ -474,6 +520,7 @@ async function refresh(force = false) {
     if (speakerId && speakerId === previewJob?.speakerId && result.voice.previewId !== speakerId) {
       previewJob = undefined;
     }
+    playTimerCue(result);
     cacheSnapshot(result);
     online = true;
     attempted = true;
@@ -501,6 +548,7 @@ async function update(path, method, values, onSaved = () => {}) {
     // Writes answer with the current week; the page may be showing another one.
     cacheSnapshot(result);
     state = weekQuery() === 0 ? result : { ...result, stats: state.stats };
+    playTimerCue(result);
     onSaved();
   } catch (error) {
     showNotice(error.message, true);
@@ -531,23 +579,25 @@ form.addEventListener('submit', (event) => {
     showNotice('Rhythm saved.');
   });
 });
-personaText.addEventListener('input', () => {
-  personaEdited = true;
-  stopPhrase();
-  renderPersona();
-});
+for (const field of [personaText, speechVoice]) {
+  field.addEventListener('input', () => {
+    personaEdited = true;
+    stopPhrase();
+    renderPersona();
+  });
+}
 personaForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  update('/api/settings', 'PUT', { persona: personaText.value }, () => {
+  update('/api/settings', 'PUT', { persona: personaText.value, speechVoice: speechVoice.value }, () => {
     personaEdited = false;
-    showNotice('Persona saved for your next conversation.');
+    showNotice('Voice and persona saved.');
   });
 });
 for (const button of phraseButtons) {
   button.addEventListener('click', async () => {
     const sameClip = previewJob?.clip === button.dataset.phrase;
     const stopped = stopPhrase();
-    const job = { clip: button.dataset.phrase, persona: personaText.value, pending: true };
+    const job = { clip: button.dataset.phrase, persona: personaText.value, speechVoice: speechVoice.value, pending: true };
     if (!sameClip) previewJob = job;
     renderPersona();
     if (sameClip) return;
@@ -557,7 +607,7 @@ for (const button of phraseButtons) {
       const response = await fetch('/api/preview', {
         method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(60000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clip: job.clip, persona: job.persona }),
+        body: JSON.stringify({ clip: job.clip, persona: job.persona, speechVoice: job.speechVoice }),
       });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));

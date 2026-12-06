@@ -10,14 +10,19 @@ import unittest
 import wave
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from clio.dashboard_link import DashboardLink
 from clio.learning import Settings
+from clio.server.break_coaching import CUES
 from clio.server.dashboard import Conflict, Dashboard
-from clio.server.persona_audio import CLIPS, ElevenLabsPhrases, _mono_pcm
+from clio.server.persona_audio import (
+    CLIPS, DEFAULT_SPEECH_VOICE, LEGACY_PACK_VERSIONS, PACK_VERSION,
+    SPEECH_VOICES, TIMER_PHRASES, ElevenLabsPhrases, _mono_pcm,
+)
 from clio.server.web import RequestHandler, create_server
 
 NOON = int(datetime(2026, 12, 2, 12).timestamp())  # Mittwoch
@@ -32,16 +37,35 @@ def report(learning=None, reason=None, level=0, interruption=0, eye_phase="atten
 
 class PersonaAudioFormatTest(unittest.TestCase):
     @patch.object(ElevenLabsPhrases, "_generate", return_value=b"\x40\x00" * 240)
+    def test_explicit_voice_choice_is_independent_of_persona(self, generate):
+        phrases = ElevenLabsPhrases(lambda: "fake-key")
+        for choice in SPEECH_VOICES:
+            with self.subTest(choice=choice):
+                generate.reset_mock()
+                phrases("An old man who whispers", choice)
+                endpoints = [call.args[0] for call in generate.call_args_list]
+                voice = f"text-to-speech/{SPEECH_VOICES[choice]}"
+                self.assertEqual(endpoints, ["sound-generation", *([voice] * 5)])
+                self.assertEqual(generate.call_args_list[2].args[1]["text"],
+                                 "[whispers] Come back. Your focus block is still running.")
+
+    @patch.object(ElevenLabsPhrases, "_generate", return_value=b"\x40\x00" * 240)
     def test_persona_shapes_delivery_without_becoming_spoken_text(self, generate):
-        phrases = ElevenLabsPhrases(lambda: "fake-key", "voice")
+        phrases = ElevenLabsPhrases(lambda: "fake-key")
         persona = "A cheeky high-pitch robo cat who teases me while I procrastinate."
-        clips = phrases(persona)
+        clips = phrases(persona, DEFAULT_SPEECH_VOICE)
         requests = [call.args[1]["text"] for call in generate.call_args_list]
         self.assertTrue(all(persona not in request and "procrastinate" not in request for request in requests))
         self.assertIn("playfully insistent", requests[0])
-        self.assertEqual(requests[1], "[mischievously] Hey. Back to the task. You've got this.")
+        self.assertEqual(requests[1], "[mischievously] Back to the task.")
         self.assertEqual(requests[2], "[mischievously] Come back. Your focus block is still running.")
-        self.assertLess(len(clips["return-to-desk"]), 480)
+        self.assertEqual(requests[3:], [
+            "[mischievously] Start.",
+            "[mischievously] Focus block complete.",
+            "[mischievously] Break’s over.",
+        ])
+        self.assertTrue(all(call.args[1]["language_code"] == "en" for call in generate.call_args_list[3:]))
+        self.assertEqual(len(clips["return-to-desk"]), 480)
 
     def test_downmixes_the_provider_stereo_meow_without_changing_its_length(self):
         buffer = io.BytesIO()
@@ -72,6 +96,31 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(self.dashboard.state(NOON + 25 * 60)["timer"]["phase"], "break")
         timer = self.dashboard.state(NOON + 30 * 60)["timer"]
         self.assertEqual((timer["phase"], timer["round"]), ("focus", 2))
+
+    def test_timer_plays_one_clip_per_transition_and_exposes_it_to_the_dashboard(self):
+        self.dashboard.set_settings({"breakCoaching": False}, NOON)
+        with patch.object(self.dashboard._playback, "play", return_value=True) as play:
+            started = self.dashboard.timer_command({"action": "start"}, NOON)["voice"]["timerCue"]
+            ended = self.dashboard.state(NOON + 25 * 60)["voice"]["timerCue"]
+            self.assertEqual(self.dashboard.state(NOON + 25 * 60 + 1)["voice"]["timerCue"], ended)
+            resumed = self.dashboard.state(NOON + 30 * 60)["voice"]["timerCue"]
+            self.assertIsNone(self.dashboard.state(NOON + 30 * 60 + 5)["voice"]["timerCue"])
+
+        clips = [cue["clip"] for cue in (started, ended, resumed)]
+        self.assertEqual(clips, ["focus-start", "focus-complete", "focus-resume"])
+        self.assertEqual([call.args[0] for call in play.call_args_list], clips)
+        self.assertEqual(len({cue["id"] for cue in (started, ended, resumed)}), 3)
+        for clip in clips:
+            self.assertTrue(any(_mono_pcm((PUBLIC / "audio" / f"{clip}.wav").read_bytes())))
+
+    def test_timer_cues_are_silent_when_muted_and_old_transitions_are_not_replayed(self):
+        self.start()
+        self.assertIsNotNone(self.dashboard.state(NOON)["voice"]["timerCue"])
+        muted = self.dashboard.set_settings({"silentMode": True}, NOON + 1)
+        self.assertIsNone(muted["voice"]["timerCue"])
+        self.assertIsNone(self.dashboard.state(NOON + 25 * 60)["voice"]["timerCue"])
+        self.dashboard.set_settings({"silentMode": False}, NOON + 25 * 60 + 1)
+        self.assertIsNone(self.dashboard.state(NOON + 30 * 60 + 6)["voice"]["timerCue"])
 
     def test_the_heart_eyes_of_the_companion_show_during_a_break(self):
         self.start()
@@ -120,7 +169,8 @@ class DashboardTest(unittest.TestCase):
         generate = Mock(side_effect=[audio, RuntimeError("ElevenLabs unavailable")])
         dashboard = Dashboard(self.data, audio_directory=PUBLIC / "audio", phrase_generator=generate)
         self.addCleanup(dashboard.close)
-        saved = dashboard.set_settings({"persona": "a cheeky kitten", "wakePhrase": "hello clio"}, NOON)
+        saved = dashboard.set_settings({"persona": "a cheeky kitten", "wakePhrase": "hello clio",
+                                        "speechVoice": "darian"}, NOON)
         self.assertIn(saved["voice"]["phrases"]["status"], ("generating", "ready"))
         for _ in range(100):
             voice = dashboard.state(NOON)["voice"]["phrases"]
@@ -140,8 +190,9 @@ class DashboardTest(unittest.TestCase):
         state = dashboard.state(NOON)
         self.assertEqual(state["settings"]["wakePhrase"], "hello clio")
         self.assertEqual(state["settings"]["persona"], "a cheeky kitten")
+        self.assertEqual(state["settings"]["speechVoice"], "darian")
         self.assertEqual(state["voice"]["phrases"], voice)
-        generate.assert_called_once_with("a cheeky kitten")
+        generate.assert_called_once_with("a cheeky kitten", "darian")
 
         dashboard.set_settings({"persona": "a gentle kitten"}, NOON)
         for _ in range(100):
@@ -151,6 +202,37 @@ class DashboardTest(unittest.TestCase):
             time.sleep(0.01)
         self.assertEqual((failed["status"], failed["revision"]), ("error", voice["revision"]))
         self.assertEqual(files, {name: dashboard.phrase_path(name) for name in CLIPS})
+
+    def test_existing_persona_retains_reminders_until_the_timer_pack_is_ready(self):
+        bundled = PUBLIC / "audio"
+        self.dashboard.set_settings({"persona": "a gentle kitten", "speechVoice": "darian"}, NOON)
+        directory = Path(self.data) / "persona-audio"
+        revision = "a" * 32
+        original = directory / revision
+        original.mkdir(parents=True)
+        for clip in CLIPS:
+            (original / f"{clip}.wav").write_bytes((bundled / f"{clip}.wav").read_bytes())
+        manifest = directory / "current.json"
+        manifest.write_text(json.dumps({
+            "version": LEGACY_PACK_VERSIONS[-1], "revision": revision,
+            "persona": "a gentle kitten", "speechVoice": "darian",
+        }), encoding="utf-8")
+        # A dashboard without ElevenLabs still plays the existing saved reminders.
+        offline = Dashboard(self.data, audio_directory=bundled)
+        self.addCleanup(offline.close)
+        self.assertEqual(offline.phrase_path("refocus"), original / "refocus.wav")
+        self.assertEqual(offline.phrase_path("focus-start"), bundled / "focus-start.wav")
+
+        generate = Mock(return_value=dict.fromkeys(CLIPS, b"\x18\x00" * 240))
+        dashboard = Dashboard(self.data, audio_directory=bundled, phrase_generator=generate)
+        self.addCleanup(dashboard.close)
+        for _ in range(100):
+            if dashboard.state(NOON)["voice"]["phrases"]["status"] == "ready":
+                break
+            time.sleep(0.01)
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["version"], PACK_VERSION)
+        generate.assert_called_once_with("a gentle kitten", "darian")
+        self.assertNotEqual(dashboard.phrase_path("focus-start"), bundled / "focus-start.wav")
 
     def test_earlier_weeks_show_their_own_days(self):
         self.start()
@@ -290,6 +372,12 @@ SUGGESTIONS = {"break-stretch", "break-water", "break-eyes"}
 
 
 class BreakCoachingTest(unittest.TestCase):
+    def test_every_coaching_cue_has_audio(self):
+        for cue in CUES:
+            with self.subTest(cue=cue):
+                wav = (PUBLIC / "audio" / f"{cue}.wav").read_bytes()
+                self.assertTrue(any(_mono_pcm(wav)))
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -451,7 +539,8 @@ class HttpTest(unittest.TestCase):
         self.pcm = bytes((20, 0)) * 240
         dashboard = self.dashboard = Dashboard(
             directory.name, companion_tracking=True, audio_directory=PUBLIC / "audio",
-            phrase_generator=lambda persona: dict.fromkeys(CLIPS, b"\x05\x00" * 240 if persona == "Whisper" else self.pcm))
+            phrase_generator=lambda persona, voice: dict.fromkeys(
+                CLIPS, b"\x05\x00" * 240 if persona == "Whisper" or voice == "darian" else self.pcm))
         self.addCleanup(dashboard.close)
         server = create_server(dashboard, PUBLIC, "127.0.0.1", 0)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
@@ -499,6 +588,15 @@ class HttpTest(unittest.TestCase):
             with wave.open(io.BytesIO(body), "rb") as wav:
                 self.assertEqual(wav.readframes(wav.getnframes()), self.pcm)
 
+    def test_timer_preview_buttons_use_the_selected_voice_and_persona(self):
+        page = self.request("/")[2]
+        for clip in TIMER_PHRASES:
+            self.assertIn(f'data-phrase="{clip}"'.encode(), page)
+            body = json.dumps({"clip": clip, "persona": "Whisper", "speechVoice": "darian"}).encode()
+            status, content_type, audio = self.request("/api/preview", "POST", body)
+            self.assertEqual((status, content_type), (200, "audio/wav"))
+            self.assertEqual(_mono_pcm(audio), b"\x05\x00" * 240)
+
     def test_errors_have_the_status_the_page_expects(self):
         cases = ((b"{", 400), (b'{"action": NaN}', 400), (b'{"action": "skip"}', 409),
                  (b" " * 5000, 413))
@@ -506,6 +604,32 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(self.request("/api/timer", "POST", body)[0], expected, body[:20])
         self.assertEqual(self.request("/audio/")[0], 404)
         self.assertEqual(self.request("/..%2f..%2fREADME.md")[0], 404)
+
+    def test_roarm_check_enumerates_usb_ports_through_a_read_only_route(self):
+        bluetooth = SimpleNamespace(device="COM3", vid=None, pid=None)
+        generic = SimpleNamespace(device="COM7", vid=1, pid=2, manufacturer=None,
+                                  product=None, description="USB Serial Device")
+        arm = SimpleNamespace(device="COM8", vid=1, pid=2, manufacturer="Waveshare",
+                              product="RoArm", description="USB Serial Device")
+        path = "/api/roarm/usb"
+        with (patch.dict("os.environ", {"CLIO_ROARM_PORT": ""}),
+              patch("clio.server.roarm_usb._serial_ports", return_value=[bluetooth, generic]) as scan):
+            self.assertEqual(json.loads(self.request(path)[2]), {"status": "unidentified", "ports": ["COM7"]})
+            scan.return_value.append(arm)
+            self.assertEqual(json.loads(self.request(path)[2]),
+                             {"status": "detected", "port": "COM8", "ports": ["COM7", "COM8"]})
+            scan.return_value = [bluetooth]
+            self.assertEqual(json.loads(self.request(path)[2]), {"status": "missing", "ports": []})
+            scan.side_effect = ImportError
+            self.assertEqual(json.loads(self.request(path)[2]), {"status": "unavailable", "ports": []})
+        self.assertEqual(self.request(path, "POST", b"{}")[0], 404)
+
+    def test_roarm_check_uses_an_explicit_port_for_a_generic_usb_adapter(self):
+        generic = SimpleNamespace(device="COM7", vid=1, pid=2)
+        with (patch.dict("os.environ", {"CLIO_ROARM_PORT": "COM7"}),
+              patch("clio.server.roarm_usb._serial_ports", return_value=[generic])):
+            parsed = json.loads(self.request("/api/roarm/usb")[2])
+        self.assertEqual(parsed, {"status": "detected", "port": "COM7", "ports": ["COM7"]})
 
     def test_browser_play_uses_the_draft_without_saving_it(self):
         previews = []
@@ -517,6 +641,18 @@ class HttpTest(unittest.TestCase):
                 previews.append(wav.readframes(wav.getnframes()))
         self.assertNotEqual(*previews)
         self.assertEqual(json.loads(self.request("/api/state")[2])["settings"]["persona"], "")
+
+    def test_browser_can_audition_both_voices_with_the_same_persona(self):
+        previews = []
+        for voice in ("jade", "darian", "jade"):
+            body = json.dumps({"clip": "refocus", "persona": "a cheerful cat", "speechVoice": voice}).encode()
+            status, content_type, clip = self.request("/api/preview", "POST", body)
+            self.assertEqual((status, content_type), (200, "audio/wav"))
+            previews.append(clip)
+        self.assertNotEqual(previews[0], previews[1])
+        self.assertEqual(previews[0], previews[2])
+        self.assertEqual(self.request("/api/settings", "PUT", b'{"speechVoice":"wyatt"}')[0], 400)
+        self.assertEqual(json.loads(self.request("/api/state")[2])["settings"]["speechVoice"], "jade")
 
     def test_connected_companion_plays_the_preview_on_the_speaker(self):
         playback = self.dashboard._playback

@@ -6,9 +6,11 @@ Run the dashboard with Docker Compose on a development machine or a Raspberry Pi
 docker compose up --build -d
 ```
 
-Open [Clio on this computer](http://127.0.0.1:8080). The home page shows the current week's focus time, the timer, and a 3D model of Clio that you can turn with the mouse (it glides back after a second). The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, shooting mode, and the wake phrase, and lets you preview every eye state. **Stats** shows the daily breakdown, week by week. **Focus** runs and configures focus sessions and breaks.
+Open [Clio on this computer](http://127.0.0.1:8080). The home page shows the current week's focus time, the timer, and a 3D model of Clio that you can turn with the mouse (it glides back after a second). The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, and the wake phrase. It also has an eye preview and a USB connection check for the flag controller. **Stats** shows the daily breakdown, week by week. **Focus** runs and configures focus sessions and breaks.
 
 Without Docker, run `python -m clio.server` from the project directory. It needs no extra packages and uses the timer-based preview unless `CLIO_TRACKING=companion` is set. Spoken questions also need `pip install -r requirements-voice.txt`.
+
+**Check USB** in the Companion tab lists USB serial ports visible to the dashboard process. For a dashboard started directly on the host, install `requirements-roarm.txt` to enable the check. Set `CLIO_ROARM_PORT` to the flag controller’s known port if its USB adapter has a generic product name. The check enumerates ports without opening them.
 
 The named `clio-data` volume preserves settings and tracked time between container restarts. Stop the dashboard with `docker compose down`.
 
@@ -37,13 +39,15 @@ docker compose -f compose.yaml -f compose.speaker.yaml up --build -d
 
 Run `aplay -l` on the Pi to list playback hardware and `aplay -L` to see ALSA device names. To select a specific output, set `CLIO_ALSA_DEVICE` in `.env` to a name from that list. The default is `default`. Use `ls -ln /dev/snd` to check the playback device's numeric group ID and set `CLIO_AUDIO_GID` if it differs from the default of `29`.
 
-Use the Play buttons in the Companion tab to try the persona you are editing. Save it to use it for conversations and automatic reminders. The previews play through the Pi speaker while the Companion is connected. With the local dashboard, they play in the browser. Silent mode stops playback.
+Choose Jade or Darian in the Companion tab, then use the persona to guide tone and pacing. The Play buttons let you try both voices with the same persona. Save your selection to use it for reminders. The previews play through the Pi speaker while the Companion is connected. With the local dashboard, they play in the browser. Silent mode stops playback.
 
 For local persona previews, put a key with ElevenLabs Text to Speech and Sound Effects access in the ignored `.env.elevenlabs-key` file and start the dashboard with `docker compose -f compose.yaml -f compose.persona.yaml up --build -d`. The key stays on the server. Clio also ships with default clips that work offline.
 
 The Pi stores settings, focus history, and generated WAVs under `CLIO_DATA_DIR` (`~/.local/share/clio-dashboard/data` with `scripts/clio.sh`). Docker uses the persistent `clio-data` volume. The browser remembers the last confirmed settings, timer, and current-week stats so it can display them while the server reconnects.
 
-During a focus block, Clio says “Come back” after the desk has been empty for four seconds. It gives one reminder per absence. Other distractions trigger “Hey. Back to the task. You’ve got this.” at the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds.
+During a focus block, Clio says “Come back” after the desk has been empty for four seconds. It gives one reminder per absence. Other distractions trigger “Back to the task.” at the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds.
+
+“Start” plays when you start a focus cycle, “Focus block complete” plays when a study block ends, and “Break’s over” plays when a pause ends. Preview all three in the Companion tab. Saving a voice and persona generates new versions for the timer and previews. The cues use Clio’s speaker when local playback is enabled and play in the dashboard otherwise. Silent mode mutes them.
 
 ## Break coaching
 
@@ -53,7 +57,7 @@ In a break, Clio helps you use it:
 - 60 seconds before the end (10 in demo mode) it warns you. Breaks shorter than that plus 30 seconds get no warning.
 - If the Companion has seen you at the desk for the whole first half, Clio nudges you once to stand up. Gaps of up to 3 seconds do not count as getting up. Without a Companion there is no nudge.
 
-Silent mode, a deactivated Clio and the **Break coaching** switch in the Companion tab turn it off, and a spoken question takes precedence. It does not change learning time. The clips are `break-stretch`, `break-water`, `break-eyes`, `long-break`, `break-ending` and `break-stand-up` in `public/audio/` (`.wav`); while a file is missing, Clio only writes that to the log.
+Silent mode, a deactivated Clio and the **Break coaching** switch in the Companion tab turn it off, and a spoken question takes precedence. It does not change learning time. The six coaching clips are bundled in `public/audio/` in Clio’s Jade voice.
 
 ## Ask Clio with "Hey Clio"
 
@@ -82,6 +86,8 @@ python -m clio --dashboard-url http://127.0.0.1:8080
 ```
 
 On the Pi, `scripts/clio.sh start` runs the dashboard and the Companion together in the background, without Docker; add `--demo` for short times. Spoken reminders play on the Pi's default audio output unless you set `CLIO_LOCAL_AUDIO=0`, and the red LED on GPIO 17 lights up at the third escalation level ([hardware setup](docs/pi-einrichtung.md#rotes-licht)). `scripts/clio.sh stop`, `status` and `logs` manage them. Step-by-step instructions (German): [docs/starten.md](docs/starten.md). The services last until you stop them or reboot the Pi.
+
+The flag mount rotates around the Y axis and has a separate motor to raise and lower the flag. The Companion controls the lift using two calibrated positions. Clio raises the flag once per angry episode and lowers it when the episode ends. [Flag mount setup](docs/pi-einrichtung.md#roarm-fahne)
 
 Use the address and port configured by `CLIO_BIND` and `CLIO_PORT` when they differ from the defaults. You can also set `CLIO_DASHBOARD_URL` in the Companion's environment. Running `python -m clio` without a dashboard URL keeps the standalone hardware test.
 
