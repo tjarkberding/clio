@@ -295,21 +295,6 @@ pw-cli -m load-module libpipewire-module-echo-cancel '{
 
 `scripts/clio.sh start` erkennt beide virtuellen Geräte. Mit `CLIO_VOICE_DUPLEX=0` bleibt die bisherige Bluetooth-Umschaltung aktiv.
 
-## RoArm-Fahne
-
-Die Fahne ist ein sichtbarer Hinweis zum Weiterarbeiten. Die Halterung dreht sich um die Y-Achse. Ein zweiter Motor hebt und senkt die Fahne am Ende der Halterung. Vor dem Start die Halterung von Hand ausrichten. Clio steuert die Hubbewegung über zwei feste Positionen. Die Gesichtserkennung liefert die Position für die Augenanimation auf den Displays.
-
-Vor dem Start den USB-Port und die beiden absoluten Winkel des Hubmotors am Aufbau ermitteln. Die Winkel liegen zwischen 0° und 180°, der Hub beträgt höchstens 60°. Beim Öffnen des USB-Ports kann die Firmware den Aufbau in seine Startposition bewegen. [Waveshare-Gelenkbefehle](https://www.waveshare.com/wiki/RoArm-M2-S_Robotic_Arm_Control)
-
-In der Pi-Python-Umgebung `python -m pip install -r requirements-roarm.txt` ausführen. Beim Start den ermittelten Port und die zwei Winkel in Grad übergeben.
-
-```bash
-scripts/clio.sh start --roarm-flag-port "$ROARM_USB_PORT" \
-  --roarm-flag-rest-deg "$ROARM_FLAG_REST_DEG" --roarm-flag-up-deg "$ROARM_FLAG_UP_DEG"
-```
-
-In einem laufenden Fokusblock fährt die Fahne beim Wechsel in eine rote Phase einmal hoch. Sie sinkt wieder, wenn Clio sich beruhigt, ein Daumen hoch die Phase beendet oder der Fokusblock endet. Bei deaktiviertem Clio oder bei unterbrochener Dashboard-Verbindung hält der RoArm die letzte Zielposition. Beim Stoppen schließt der Companion den Port in der aktuellen Position. Nach einem USB-Schreibfehler bleibt die Fahnensteuerung bis zum nächsten Start aus.
-
 ## Wenn es nicht geht
 
 - **„Hey Clio“ erscheint nicht im Log:** Ist die Bose [verbunden](#ansage-über-bluetooth), Clio im Dashboard aktiv und *Silent mode* aus? Nur dann ist das Mikrofon offen.

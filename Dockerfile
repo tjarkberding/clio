@@ -11,9 +11,8 @@ RUN apt-get update \
     && install -d -o clio -g clio /app/data
 
 WORKDIR /app
-COPY requirements-voice.txt requirements-roarm.txt ./
-RUN pip install --no-cache-dir -r requirements-roarm.txt \
-    && if [ "$CLIO_BUILD_VOICE" = ON ]; then \
+COPY requirements-voice.txt ./
+RUN if [ "$CLIO_BUILD_VOICE" = ON ]; then \
         pip install --no-cache-dir -r requirements-voice.txt; \
     fi
 

@@ -9,7 +9,6 @@ services:
       CLIO_TRACKING: "${CLIO_TRACKING:-companion}"
       CLIO_DEMO: "${CLIO_DEMO:-0}"
       CLIO_DEMO_TIMES: "${CLIO_DEMO_TIMES:-0}"
-      CLIO_ROARM_PORT: "${CLIO_ROARM_PORT:-}"
       TZ: "${TZ:-Europe/Berlin}"
     volumes:
       - clio-data:/app/data

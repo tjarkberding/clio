@@ -21,7 +21,6 @@ COMPLETE_SECONDS = 1.4
 PHONE_EYE_SECONDS = 2.0
 DESK_AWAY_SECONDS = 2.0
 DESK_ANGRY_SECONDS = 10.0
-ANGRY_PHASES = (EyePhase.ANGRY, EyePhase.ANGRY_AWAY, EyePhase.DESK_ANGRY)
 VOICE_EYES = {
     "listening": EyePhase.LISTENING,
     "followUp": EyePhase.LISTENING,
@@ -75,7 +74,7 @@ class DashboardLink:
 
     def __init__(self, base_url: str, companion_eyes, settings=Settings(),
                  closed_score=MIN_CLOSED_SCORE, max_lowered=MAX_LOWERED_DEGREES,
-                 report_end=lambda started, timeline, status: None, *, flag=None):
+                 report_end=lambda started, timeline, status: None):
         self._url = base_url.rstrip("/") + "/api/companion"
         self._state_url = base_url.rstrip("/") + "/api/state"
         self._eyes = companion_eyes
@@ -85,7 +84,6 @@ class DashboardLink:
         self._closed_score = closed_score
         self._max_lowered = max_lowered
         self._report_end = report_end
-        self._flag = flag
         self._wall_offset = time.time() - time.monotonic()
         self._next_report = 0.0
         self._block: Block | None = None
@@ -164,10 +162,7 @@ class DashboardLink:
                     self._block.phone_since = now
                 if not self._someone_there:
                     self._block.absent_since = now
-        phase = self._eye_phase(now)
-        self._show_eyes(phase, position)
-        if self._flag is not None and self._active and self._available:
-            self._flag.update(now, annoyed=phase in ANGRY_PHASES)
+        self._show_eyes(now, position)
         return self._block.status if self._block else None
 
     def finish(self, now: float) -> None:
@@ -241,10 +236,10 @@ class DashboardLink:
             return EyePhase.SATISFIED
         return EyePhase.ATTENTIVE
 
-    def _show_eyes(self, phase: EyePhase, position: tuple[float, float] | None) -> None:
+    def _show_eyes(self, now: float, position: tuple[float, float] | None) -> None:
         # Ist der Companion deaktiviert, bleiben auch die Ausgaben aus.
         self._eyes.report_level(self._escalation_level() if self._active else 0)
-        phase = self._voice_eyes or phase
+        phase = self._voice_eyes or self._eye_phase(now)
         if not self._active:
             self._eyes.show_phase(None)
         elif phase in (EyePhase.ATTENTIVE, EyePhase.AWAY):

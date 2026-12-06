@@ -279,8 +279,6 @@ progress::-moz-progress-bar { background: var(--dark); border-radius: 4px; }
 .control input:checked { background: var(--dark); }
 .control input:checked::before { translate: 22px; background: var(--yellow); }
 .control input:disabled { opacity: .5; }
-.usb-check { cursor: default; }
-.usb-check button { flex-shrink: 0; }
 .wake { margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); }
 .wake-row { display: flex; gap: 10px; margin-top: 12px; }
 .wake-row input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: #faf9f4; }
@@ -289,7 +287,6 @@ progress::-moz-progress-bar { background: var(--dark); border-radius: 4px; }
 .persona { margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
 .persona label strong { display: block; font-size: .98rem; }
 .persona label small { display: block; color: var(--muted); font-size: .88rem; margin-top: 1px; }
-.persona select { width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #faf9f4; }
 .persona textarea { width: 100%; resize: vertical; min-height: 96px; max-height: 240px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #faf9f4; line-height: 1.45; }
 .persona textarea:disabled { opacity: .55; }
 .persona-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
