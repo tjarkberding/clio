@@ -6,6 +6,8 @@ Run the dashboard with Docker Compose on a development machine or a Raspberry Pi
 docker compose up --build -d
 ```
 
+Clio is a desk companion. A camera on the Raspberry Pi (Luxonis OAK-D Lite) watches whether you are working. Two displays show Clio's eyes, a red LED and a speaker back it up, and a microphone listens for "Hey Clio". Recognition runs on the Pi with MediaPipe; camera images never leave it ([ADR 0002](docs/adr/0002-kamerabilder-bleiben-auf-dem-pi.md), [ADR 0005](docs/adr/0005-oak-d-lite-statt-pi-kamera.md)). Terms such as Lernblock, Pause and Lernzeit are defined in [GLOSSARY.md](GLOSSARY.md).
+
 Open [Clio on this computer](http://127.0.0.1:8080). The home page shows the current week's focus time, the timer, and a 3D model of Clio that you can turn with the mouse (it glides back after a second). The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, shooting mode, and the wake phrase, and lets you preview every eye state. **Stats** shows the daily breakdown, week by week. **Focus** runs and configures focus sessions and breaks.
 
 Without Docker, run `python -m clio.server` from the project directory. It needs no extra packages and uses the timer-based preview unless `CLIO_TRACKING=companion` is set. Spoken questions also need `pip install -r requirements-voice.txt`.
@@ -72,6 +74,30 @@ docker compose -f compose.yaml -f compose.speaker.yaml -f compose.voice.yaml up 
 ElevenAgents supplies the language model, persona, and voice configured on the chosen agent. Set the agent to accept signed URLs, leave the first message empty, use PCM 24 kHz for both input and output, and enable the `audio`, `user_transcript`, `agent_response`, and `agent_response_complete` events. With only a Realtime API key configured, the existing Eleven Realtime v1 Mini path still works and accepts `CLIO_ELEVENLABS_VOICE_ID`.
 
 Each question includes the current timer and real focus totals. Follow-ups include up to four earlier exchanges from the same conversation. Camera images stay on the Pi. Questions need internet access. Saved reminders play offline.
+
+## Gestures
+
+With the hand model installed ([Pi setup](docs/pi-einrichtung.md#gesten)), Clio reacts to two hand gestures. Without the model it runs as before, just without gestures.
+
+- **Heart** (a heart formed with both hands): held for about one second during a focus block, Clio's eyes turn into hearts. It has no effect while the eyes are visibly angry or an ongoing distraction has reached the tolerance threshold.
+- **Thumbs up** (one hand): held for about one second while Clio nags (angry eyes, announcement or red light), it stops until the interruption ends or you leave the desk. Learning time does not change.
+
+## Companion options
+
+`python -m clio` and `scripts/clio.sh start` accept these options. `--demo` shortens the times for a demonstration. The block and break length can also be set in the dashboard's Focus tab.
+
+| Option | Effect |
+| --- | --- |
+| `--demo` | Short demo times (2 minute block, 30 second break) |
+| `--block`, `--pause` | Length of a focus block and of a break, in seconds |
+| `--tolerance` | Seconds before an interruption counts as a distraction |
+| `--escalation S1 S2 S3` | Seconds per escalation level (angry eyes, announcement, red light) |
+| `--unknown-gap` | Allowed gap in an interruption, in seconds |
+| `--direction-duration`, `--working-direction` | Measure the working direction for this many seconds, or set it in degrees |
+| `--head-turn-threshold` | Degrees from which the head counts as turned away |
+| `--closed-score`, `--max-lowered` | Eyelid closure threshold and how far the head may be lowered |
+
+Run `python -m clio --help` for the full list.
 
 ## Connect the Raspberry Pi Companion
 
