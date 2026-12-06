@@ -12,10 +12,13 @@ Standardmäßig „Hey Clio“, im Dashboard änderbar. Erst was du danach sagst
 _Avoid_: Aktivierungswort, Hotword
 
 **Geste**:
-Ein Zeichen, das du dem **Companion** mit den Händen in die Kamera zeigst. Bisher gibt es die **Herz-Geste**.
+Ein Zeichen, das du dem **Companion** mit den Händen in die Kamera zeigst. Es gibt die **Herz-Geste** und die **Daumen-hoch-Geste**.
 
 **Herz-Geste**:
-Ein mit beiden Händen geformtes Herz. Hältst du es in der **Lerneinheit** etwa eine Sekunde, freut sich der **Companion**, bei jedem neu gezeigten Herz wieder. Es bewirkt nichts, solange die **Companion-Augen** sichtbar böse sind oder eine laufende **Unterbrechung** die **Toleranzschwelle** erreicht hat.
+Ein mit beiden Händen geformtes Herz. Hältst du es in der **Lerneinheit** etwa eine Sekunde, freut sich der **Companion**, bei jedem neu gezeigten Herz wieder. Es bewirkt nichts, solange die **Companion-Augen** sichtbar böse sind (auch nicht, wenn die **Daumen-hoch-Geste** das abgestellt hat, der Anlass aber noch besteht) oder eine laufende **Unterbrechung** die **Toleranzschwelle** erreicht hat.
+
+**Daumen-hoch-Geste**:
+Ein Daumen hoch mit einer Hand, mit dem du den **Companion** beschwichtigst. Hältst du ihn etwa eine Sekunde, während der **Companion** meckert (böse **Companion-Augen**, Ansage oder rotes Licht), hört er damit auf, auch mitten in der Ansage. Er bleibt still, bis die **Unterbrechung** endet oder eine **Abwesenheit** zählt. An der **Lernzeit** ändert sich nichts.
 
 **Companion-Augen**:
 Die angezeigten Augen des **Companion**, mit denen er dich ansieht. Nicht gemeint sind deine Augen, die er beobachtet.
@@ -60,4 +63,4 @@ Die Dauer, ab der eine **Unterbrechung** als **Ablenkung** oder **Abwesenheit** 
 Die gestufte Reaktion des **Companion**, die mit der Dauer einer **Unterbrechung** deutlicher wird.
 
 **Eskalationsstufe**:
-Eine Stufe der **Eskalationsleiter**: böse **Companion-Augen**, dann Ansage, dann rotes Licht. Stufe 0 heißt keine Reaktion.
+Eine Stufe der **Eskalationsleiter**: böse **Companion-Augen**, dann Ansage, dann rotes Licht. Stufe 0 heißt keine Reaktion; so auch, solange die **Daumen-hoch-Geste** wirkt.

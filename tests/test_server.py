@@ -168,6 +168,23 @@ class DashboardTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.dashboard.state(now, bad)
 
+    def test_settings_of_a_newer_version_are_ignored_but_kept(self):
+        self.start()
+        file = Path(self.data) / "dashboard.json"
+        saved = json.loads(file.read_text(encoding="utf-8"))
+        saved["settings"]["futureSetting"] = saved["timer"]["cycle"]["futureSetting"] = "on"
+        file.write_text(json.dumps(saved), encoding="utf-8")
+
+        dashboard = Dashboard(self.data, companion_tracking=True)
+        self.assertNotIn("futureSetting", dashboard.state(NOON + 60)["settings"])
+        self.assertEqual(dashboard.state(NOON + 60)["timer"]["phase"], "focus")
+        dashboard.set_settings({"faceArt": "pixel"}, NOON + 61)
+
+        settings = json.loads(file.read_text(encoding="utf-8"))["settings"]
+        self.assertEqual((settings["futureSetting"], settings["faceArt"]), ("on", "pixel"))
+        with self.assertRaises(ValueError):  # von außen bleibt Unbekanntes abgewiesen
+            dashboard.set_settings({"futureSetting": "off"}, NOON + 62)
+
     def test_a_running_timer_survives_a_restart(self):
         self.start()
         timer = Dashboard(self.data, companion_tracking=True).state(NOON + 60)["timer"]
@@ -231,6 +248,27 @@ class DashboardTest(unittest.TestCase):
         self.dashboard.timer_command({"action": "skip"}, NOON + 5)
         self.dashboard.report_companion(away, NOON + 6)
         self.assertEqual(self.dashboard.state(NOON + 6)["voice"]["sequence"], 0)
+
+    def test_an_announcement_stops_when_the_companion_is_appeased(self):
+        self.start()
+        self.dashboard._playback = playback = Mock()
+        now = NOON + 100
+        self.dashboard.report_companion(
+            report(self.learning(now, 80), "phone", 2, 20, "angry"), now)
+        playback.play.assert_called_once_with("refocus")
+        playback.stop_reminder.reset_mock()
+
+        # Nach dem Daumen hoch: Die Ablenkung läuft weiter, die Stufe ist 0.
+        self.dashboard.report_companion(
+            report(self.learning(now + 1, 80), "phone", 0, 21), now + 1)
+        playback.stop_reminder.assert_called()
+        self.assertIsNone(self.dashboard.state(now + 1)["voice"]["cue"])
+        playback.play.assert_called_once()
+
+        # Danach weggegangen: Der Companion meckert wieder.
+        self.dashboard.report_companion(
+            report(self.learning(now + 2, 80), "absent", 2, 22, "desk_angry"), now + 2)
+        playback.play.assert_called_with("return-to-desk")
 
     def test_invalid_reports_are_refused(self):
         for bad in ({**report(), "escalationLevel": 4}, {**report(), "reason": "bored"},

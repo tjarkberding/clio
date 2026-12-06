@@ -1,7 +1,7 @@
 import unittest
 from collections import namedtuple
 
-from clio.presence import is_present, wrists_visible
+from clio.presence import a_wrist_visible, is_present, wrists_visible
 
 Point = namedtuple("Point", "visibility")
 
@@ -32,6 +32,8 @@ class PresenceTest(unittest.TestCase):
         self.assertTrue(wrists_visible([pose(wrist_left=0.9, wrist_right=0.9)]))
         self.assertFalse(wrists_visible([pose(wrist_left=0.9)]))
         self.assertFalse(wrists_visible([]))
+        self.assertTrue(a_wrist_visible([pose(wrist_left=0.9)]))
+        self.assertFalse(a_wrist_visible([pose()]))
 
 
 if __name__ == "__main__":

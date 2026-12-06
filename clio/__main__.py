@@ -1,5 +1,5 @@
 """Der Companion im Live-Bild: Wegdrehen, Weggehen, Augen zu oder ein Handy machen die Companion-Augen böse,
-ein mit zwei Händen gezeigtes Herz erfreut ihn.
+ein mit zwei Händen gezeigtes Herz erfreut ihn, ein Daumen hoch beschwichtigt ihn.
 
 Aufruf im Wurzelverzeichnis des Repos: python -m clio [--seconds 60] [--demo] [--phone-every 5] [--hand-every 3]
 Alle Zeiten und Schwellen zeigt python -m clio --help.
@@ -54,7 +54,7 @@ def main() -> None:
         "--hand-every",
         type=positive_int,
         default=hands.SEARCH_EVERY,
-        help="Herz-Geste nur auf jedem so vielten Bild suchen (Standard: %(default)s)",
+        help="Gesten nur auf jedem so vielten Bild suchen (Standard: %(default)s)",
     )
     add_arguments(parser)
     args = parser.parse_args()
@@ -172,15 +172,17 @@ def run(
             if total_frames % phone_every == 0:
                 result = phone_detector.detect_for_video(image, timestamp_ms)
                 phone_found_now = last_found = phone.phone_found(result)
-            heart_found = None  # auf diesem Bild nicht gesucht
+            heart_found = thumb_found = None  # auf diesem Bild nicht gesucht
             if hand_model and total_frames % hand_every == 0:
-                heart_found = hands.heart_found(hand_model, image, timestamp_ms, poses)
+                heart_found, thumb_found = hands.search(hand_model, image, timestamp_ms, poses,
+                                                        companion.is_angry)
             if isinstance(companion, DashboardLink):
                 status = companion.frame(now, present, yaw, closure, lowered,
-                                         face.position(face_result), phone_found_now, heart_found)
+                                         face.position(face_result), phone_found_now, heart_found,
+                                         thumb_found)
             else:
                 status = companion.frame(now, present, yaw, closure, lowered, phone_found_now,
-                                         heart_found)
+                                         heart_found, thumb_found=thumb_found)
             frames += 1
             total_frames += 1
             if now - last_report >= REPORT_SECONDS:
