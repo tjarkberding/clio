@@ -31,15 +31,17 @@ def report(learning=None, reason=None, level=0, interruption=0, eye_phase="atten
 
 
 class PersonaAudioFormatTest(unittest.TestCase):
-    @patch.object(ElevenLabsPhrases, "_generate", return_value=b"12")
-    def test_freeform_persona_reaches_the_provider_as_performance_direction(self, generate):
-        clips = ElevenLabsPhrases(lambda: "fake-key", "voice")("An exhausted detective with long [dramatic] pauses")
+    @patch.object(ElevenLabsPhrases, "_generate", return_value=b"\x40\x00" * 240)
+    def test_persona_shapes_delivery_without_becoming_spoken_text(self, generate):
+        phrases = ElevenLabsPhrases(lambda: "fake-key", "voice")
+        persona = "A cheeky high-pitch robo cat who teases me while I procrastinate."
+        clips = phrases(persona)
         requests = [call.args[1]["text"] for call in generate.call_args_list]
-        self.assertIn("An exhausted detective with long dramatic pauses", requests[0])
-        cue = "[In character: An exhausted detective with long dramatic pauses] "
-        self.assertTrue(requests[1].startswith(cue + "Hey."))
-        self.assertTrue(requests[2].startswith(cue + "Come back."))
-        self.assertEqual(clips["return-to-desk"], b"12")
+        self.assertTrue(all(persona not in request and "procrastinate" not in request for request in requests))
+        self.assertIn("playfully insistent", requests[0])
+        self.assertEqual(requests[1], "[mischievously] Hey. Back to the task. You've got this.")
+        self.assertEqual(requests[2], "[mischievously] Come back. Your focus block is still running.")
+        self.assertLess(len(clips["return-to-desk"]), 480)
 
     def test_downmixes_the_provider_stereo_meow_without_changing_its_length(self):
         buffer = io.BytesIO()

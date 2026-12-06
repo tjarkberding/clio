@@ -18,12 +18,20 @@ AGENT="${CLIO_ELEVENLABS_AGENT_ID:-$(cat "$HOME/.config/clio/elevenlabs-agent-id
 MODEL="${CLIO_VOSK_MODEL:-$ROOT/models/vosk-model-small-en-us-0.15}"
 # Mit vorhandenem Modell hört Clio auf „Hey Clio“; CLIO_WAKE_WORD=0 schaltet das ab.
 WAKE_WORD="${CLIO_WAKE_WORD:-$([ -d "$MODEL" ] && echo 1 || echo 0)}"
-echo_ports=$(pw-link -io 2>/dev/null || true)
-if [[ "$echo_ports" == *clio_echo_source:* && "$echo_ports" == *clio_echo_sink:* ]]; then
-    DUPLEX="${CLIO_VOICE_DUPLEX:-1}"
-else
-    DUPLEX=0
-fi
+
+detect_duplex() {
+    local nodes attempt
+    for attempt in 1 2 3 4; do
+        nodes=$(pw-cli ls Node 2>/dev/null || true)
+        if [[ "$nodes" == *'node.name = "clio_echo_source"'* && "$nodes" == *'node.name = "clio_echo_sink"'* ]]; then
+            echo "${CLIO_VOICE_DUPLEX:-1}"
+            return
+        fi
+        systemctl --user is-active --quiet clio-echo-cancel || break
+        sleep .25
+    done
+    echo 0
+}
 
 stop() {
     for unit in "${UNITS[@]}"; do
@@ -51,6 +59,7 @@ case "${1:-}" in
         [ -x "$PYTHON" ] || { echo "Python-Umgebung fehlt, siehe docs/pi-einrichtung.md"; exit 1; }
         [ -d "$ROOT/models" ] || { echo "Modelle fehlen in $ROOT/models, siehe docs/pi-einrichtung.md"; exit 1; }
         stop
+        DUPLEX=$(detect_duplex)
         run clio-dashboard "$PYTHON" -m clio.server
         run clio-companion "$PYTHON" -m clio --dashboard-url "http://127.0.0.1:$PORT" "$@"
         sleep 3

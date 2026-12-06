@@ -2,10 +2,12 @@
 
 import io
 import json
+import math
 import re
 import sys
 import threading
 import wave
+from array import array
 from pathlib import Path
 from struct import iter_unpack, pack
 from tempfile import TemporaryDirectory
@@ -18,7 +20,7 @@ from .realtime_voice import _NoRedirect
 from .voice_playback import ANSWER_RATE
 
 CLIPS = ("refocus", "return-to-desk", "meow")
-PACK_VERSION = 4
+PACK_VERSION = 5
 MAX_AUDIO_FRAMES = ANSWER_RATE * 15
 MAX_WAV_BYTES = MAX_AUDIO_FRAMES * 4 + 4096
 
@@ -30,12 +32,26 @@ class ElevenLabsPhrases:
 
     def __call__(self, persona: str) -> dict[str, bytes]:
         key = self._read_key()
-        # Keep the full performance direction inside one audio tag, separate from the spoken line.
-        direction = " ".join(re.sub(r"[\[\]]", " ", persona).split())
-        delivery = direction or "playful, gentle, and encouraging"
+        # A long audio tag can be read aloud. Only send brief, known cues to speech synthesis.
+        cue, mood = "", "cheerful and gentle"
+        for pattern, direction, meow_mood in (
+            (r"whisper|flüster|very soft", "whispers", "soft and sleepy"),
+            (r"sarcas|sarkas|deadpan|dry wit", "sarcastic", "droll and short"),
+            (r"cheeky|teas|mischiev|sassy|frech|neckisch", "mischievously", "playfully insistent"),
+            (r"announcer|excit|cheer|enthusias|shout|begeistert|lebhaft", "excited", "bright and bouncy"),
+            (r"calm|gentle|sooth|ruhig|sanft", "softly", "gentle and soft"),
+        ):
+            if re.search(pattern, persona, re.I):
+                cue, mood = f"[{direction}] ", meow_mood
+                break
+        speed = 0.85 if re.search(r"slow|long pause|langsam", persona, re.I) else (
+            1.15 if re.search(r"quick|rapid|fast.paced|schnell", persona, re.I) else 1.0)
+        pitch = 1.14 if re.search(r"high[ -]pitch|hohe stimme|hoch sprechen", persona, re.I) else (
+            0.88 if re.search(r"low[ -]pitch|deep voice|tiefe stimme", persona, re.I) else 1.0)
+        robot = bool(re.search(r"\brobo\w*|spaceship computer|robotisch", persona, re.I))
         meow = self._generate("sound-generation", {
-            "text": f"One short, cute, high-pitched kitten meow. Match its mood and energy to this "
-                    f"character direction: {delivery}. Clean close-up recording, no speech or music.",
+            "text": f"One short, cute, high-pitched kitten meow, {mood}. "
+                    "Clean close-up recording, no speech or music.",
             "model_id": "eleven_text_to_sound_v2", "duration_seconds": 0.9,
         }, key)
         clips = {"meow": meow}
@@ -44,9 +60,10 @@ class ElevenLabsPhrases:
             "Come back. Your focus block is still running.",
         )):
             pcm = self._generate(f"text-to-speech/{quote(self._voice_id, safe='')}", {
-                "text": f"[In character: {delivery}] {line}", "model_id": "eleven_v4",
-                "voice_settings": {"stability": 0.3},
+                "text": cue + line, "model_id": "eleven_v4",
+                "voice_settings": {"stability": 0.3, "speed": speed},
             }, key)
+            pcm = _apply_voice_effects(pcm, pitch, robot)
             clips[name] = meow + bytes(ANSWER_RATE // 5) + pcm if name == "refocus" else pcm
         return clips
 
@@ -90,6 +107,26 @@ def _mono_pcm(audio: bytes) -> bytes:
     return b"".join(pack("<h", (left + right) // 2) for left, right in iter_unpack("<hh", pcm))
 
 
+def _apply_voice_effects(pcm: bytes, pitch: float, robot: bool) -> bytes:
+    if pitch == 1 and not robot:
+        return pcm
+    samples = array("h", pcm)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    result = array("h")
+    for frame in range(int(len(samples) / pitch)):
+        position = frame * pitch
+        index = int(position)
+        fraction = position - index
+        value = samples[index] * (1 - fraction) + samples[min(index + 1, len(samples) - 1)] * fraction
+        if robot:
+            value *= 0.76 + 0.24 * math.sin(math.tau * 80 * frame / ANSWER_RATE)
+        result.append(round(value))
+    if sys.byteorder != "little":
+        result.byteswap()
+    return result.tobytes()
+
+
 class PersonaAudio:
     """One worker publishes a completed pack, keeping the previous clips on failure."""
 
@@ -111,7 +148,8 @@ class PersonaAudio:
         try:
             active = json.loads((self._directory / "current.json").read_text(encoding="utf-8"))
             revision = active["revision"]
-            if (re.fullmatch(r"[a-f0-9]{32}", revision) and isinstance(active["persona"], str)
+            if (active.get("version") == PACK_VERSION and re.fullmatch(r"[a-f0-9]{32}", revision)
+                    and isinstance(active["persona"], str)
                     and all((self._directory / revision / f"{clip}.wav").is_file() for clip in CLIPS)):
                 return active
         except (OSError, ValueError, TypeError, KeyError):
