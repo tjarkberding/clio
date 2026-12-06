@@ -70,13 +70,23 @@ def read_api_key(path: str) -> str:
 def answer_context(dashboard, history: tuple[PreviousTurn, ...]) -> AnswerContext:
     state = dashboard.state(int(time.time()))
     timer, stats = state["timer"], state["stats"]
+    demo = stats["demo"]
     context = {
         "phase": timer["phase"],
+        "round": timer["round"],
         "remaining_seconds": timer["remainingSeconds"],
-        "focus_seconds_today": 0 if stats["demo"] else stats["todaySeconds"],
-        "focus_seconds_this_week": 0 if stats["demo"] else stats["weekSeconds"],
+        "timer_total_seconds": timer["totalSeconds"],
+        "focus_seconds_this_block": timer["learningSeconds"],
+        "focus_seconds_today": 0 if demo else stats["todaySeconds"],
+        "focus_seconds_this_week": 0 if demo else stats["weekSeconds"],
+        "sessions_this_week": 0 if demo else stats["sessions"],
+        "focus_seconds_by_day_this_week": {
+            day["date"]: 0 if demo else day["seconds"] for day in stats["days"]},
+        "today": stats.get("todayDate"),
     }
-    snapshot = "Clio snapshot when the question ended: " + json.dumps(context)
+    snapshot = ("focus_seconds_this_block is the time the user was present in the current "
+                "focus block; null means it is not being measured.\n"
+                "Clio snapshot when the question ended: " + json.dumps(context))
     persona = state["settings"]["persona"]
     if history:
         dialogue = [{"question": turn.question, "answer": turn.answer} for turn in history]

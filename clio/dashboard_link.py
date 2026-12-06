@@ -119,8 +119,9 @@ class DashboardLink:
             self._ready_at = now
         block = self._block
         self._someone_there = bool(present or position)
-        # Im Block gilt wie in der Lernlogik nur die Pose als anwesend.
-        self._detection = (present if block else self._someone_there, *(position or (None, None)))
+        # Im Block und in der Pause gilt wie in der Lernlogik nur die Pose als anwesend.
+        by_pose = block or self._timer_phase in ("break", "longBreak")
+        self._detection = (present if by_pose else self._someone_there, *(position or (None, None)))
         if block and now >= block.deadline:
             self._finish_block(now)
         elif block:

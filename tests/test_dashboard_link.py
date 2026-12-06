@@ -309,6 +309,14 @@ class DashboardLinkTest(unittest.TestCase):
             self.assertEqual(dashboard.reports[-1]["reason"], "absent")
             self.assertFalse(dashboard.reports[-1]["present"])
 
+    def test_in_a_break_too_only_a_pose_counts_as_present(self):
+        for phase in ("break", "longBreak"):
+            with Dashboard() as dashboard:
+                dashboard.block, dashboard.timer = None, phase
+                dashboard.play(0, 3, present=False, position=(0.0, 0.0))
+
+                self.assertFalse(dashboard.reports[-1]["present"])
+
     def test_a_stall_between_frames_counts_as_learning_time(self):
         with Dashboard() as dashboard:
             dashboard.play(0, 5)

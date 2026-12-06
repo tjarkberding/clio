@@ -76,6 +76,7 @@ def main() -> None:
         phrases = ElevenLabsPhrases(lambda: read_api_key(key_file), voice_id) if Path(key_file).is_file() else None
         dashboard = Dashboard(environment("CLIO_DATA_DIR", "data"), enabled("CLIO_DEMO"),
                               public / "audio", device, tracking == "companion", switch_seconds,
+                              enabled("CLIO_DEMO_TIMES"),
                               phrase_generator=phrases, duplex=enabled("CLIO_VOICE_DUPLEX"))
         server = create_server(dashboard, public, host, port)
     except (OSError, ValueError, KeyError, RuntimeError) as error:

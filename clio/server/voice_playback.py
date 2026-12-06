@@ -80,6 +80,11 @@ class VoicePlayback:
         with self._lock:
             return self._playing()
 
+    def asking(self) -> bool:
+        """Ob gerade eine gesprochene Frage läuft."""
+        with self._lock:
+            return self._question
+
     def set_microphone_open(self, is_open: bool) -> None:
         with self._lock:
             if self._microphone_open and not is_open:
@@ -97,9 +102,11 @@ class VoicePlayback:
             return True
 
     def stop_reminder(self) -> None:
+        """Beendet die Ansage; danach kann sofort die nächste beginnen."""
         with self._lock:
             if not self._question and self._preview_id is None:
                 self._stop()
+                self._wait_for_stop()
 
     def play_preview(self, audio: bytes) -> str | None:
         if not self.enabled:
@@ -139,13 +146,8 @@ class VoicePlayback:
             if self._question:
                 return False
             self._stop()
-            if self._player:
-                try:
-                    self._player.wait(STOP_TIMEOUT)
-                except subprocess.TimeoutExpired:
-                    return False
-                self._player = None
-                self._preview_id = None
+            if not self._wait_for_stop():
+                return False
             self._question, self._cancelled = True, False
             return True
 
@@ -219,6 +221,16 @@ class VoicePlayback:
     def _stop(self) -> None:
         if self._playing():
             self._player.terminate()
+
+    def _wait_for_stop(self) -> bool:
+        if self._player:
+            try:
+                self._player.wait(STOP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                return False
+            self._player = None
+            self._preview_id = None
+        return True
 
     def _start(self, file: Path | None, answer=None, *, duplex=False) -> bool:
         if file is not None and not file.is_file():

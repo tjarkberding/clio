@@ -22,6 +22,7 @@ Place any overrides in a `.env` file next to `compose.yaml`.
 | `CLIO_PORT` | `8080` | Host port for the dashboard. |
 | `CLIO_TRACKING` | `companion` | Uses learning time reported by the Python Companion. Set `timer` for the older timer-based preview without a Pi. |
 | `CLIO_DEMO` | `0` | Set to `1` to show labeled 10-hour sample statistics while the current week has zero recorded focus time. |
+| `CLIO_DEMO_TIMES` | `0` | Set to `1` to give the break coaching its short demo times. `scripts/clio.sh start --demo` sets it itself. |
 | `TZ` | `Europe/Berlin` | Time zone for time tracking and the weekly summary. |
 
 After changing the file, run `docker compose up -d` to apply the settings.
@@ -43,6 +44,16 @@ For local persona previews, put a key with ElevenLabs Text to Speech and Sound E
 The Pi stores settings, focus history, and generated WAVs under `CLIO_DATA_DIR` (`~/.local/share/clio-dashboard/data` with `scripts/clio.sh`). Docker uses the persistent `clio-data` volume. The browser remembers the last confirmed settings, timer, and current-week stats so it can display them while the server reconnects.
 
 During a focus block, Clio says “Come back” after the desk has been empty for four seconds. It gives one reminder per absence. Other distractions trigger “Hey. Back to the task. You’ve got this.” at the second escalation level (20 seconds by default, 10 with `--demo`). Timer-based clients without a Companion use 20 seconds.
+
+## Break coaching
+
+In a break, Clio helps you use it:
+
+- At the start of a short break it suggests stretching, a glass of water or resting your eyes, never the same twice in a row. A long break has its own clip. If you have already left the desk, the suggestion is skipped.
+- 60 seconds before the end (10 in demo mode) it warns you. Breaks shorter than that plus 30 seconds get no warning.
+- If the Companion has seen you at the desk for the whole first half, Clio nudges you once to stand up. Gaps of up to 3 seconds do not count as getting up. Without a Companion there is no nudge.
+
+Silent mode, a deactivated Clio and the **Break coaching** switch in the Companion tab turn it off, and a spoken question takes precedence. It does not change learning time. The clips are `break-stretch`, `break-water`, `break-eyes`, `long-break`, `break-ending` and `break-stand-up` in `public/audio/` (`.wav`); while a file is missing, Clio only writes that to the log.
 
 ## Ask Clio with "Hey Clio"
 

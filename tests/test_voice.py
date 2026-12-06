@@ -301,6 +301,19 @@ class VoicePlaybackTest(unittest.TestCase):
         self.playback.play("refocus")
         self.assertEqual(self.popen.call_count, 1)
 
+    def test_a_new_clip_follows_a_stopped_one_at_once(self):
+        player = self.popen.return_value
+
+        def ended(timeout):
+            player.poll.return_value = -15
+
+        player.wait.side_effect = ended
+        self.playback.play("refocus")
+        self.playback.stop_reminder()
+        self.playback.play("meow")
+
+        self.assertEqual(self.popen.call_count, 2)
+
     def test_waits_for_the_speaker_while_the_microphone_is_open(self):
         playback = VoicePlayback(self.directory, "default", 2.5)
         playback.set_microphone_open(True)
@@ -386,8 +399,9 @@ class AnswerTest(unittest.TestCase):
         self.questions._stopping = threading.Event()
         self.dashboard.wake_phrase.return_value = "hey clio"
         self.dashboard.state.return_value = {
-            "timer": {"phase": "idle", "remainingSeconds": 0},
-            "stats": {"demo": False, "todaySeconds": 60, "weekSeconds": 60},
+            "timer": {"phase": "idle", "remainingSeconds": 0, "totalSeconds": 0,
+                      "round": 0, "learningSeconds": None},
+            "stats": {"demo": False, "todaySeconds": 60, "weekSeconds": 60, "sessions": 0, "days": []},
             "settings": {"persona": ""},
         }
 
@@ -513,14 +527,51 @@ class AnswerTest(unittest.TestCase):
     def test_the_persona_goes_to_the_voice_as_style_guidance(self):
         dashboard = Mock()
         dashboard.state.return_value = {
-            "timer": {"phase": "idle", "remainingSeconds": 0},
-            "stats": {"demo": False, "todaySeconds": 0, "weekSeconds": 0},
+            "timer": {"phase": "idle", "remainingSeconds": 0, "totalSeconds": 0,
+                      "round": 0, "learningSeconds": None},
+            "stats": {"demo": False, "todaySeconds": 0, "weekSeconds": 0, "sessions": 0, "days": []},
             "settings": {"persona": "cheeky \"cat\""}}
 
         context = answer_context(dashboard, ())
 
         self.assertEqual(context.persona, 'cheeky "cat"')
         self.assertNotIn('cheeky', context.snapshot)
+
+    def test_the_snapshot_holds_the_block_round_sessions_and_days(self):
+        dashboard = Mock()
+        dashboard.state.return_value = {
+            "timer": {"phase": "focus", "remainingSeconds": 60, "totalSeconds": 1500,
+                      "round": 2, "learningSeconds": 840},
+            "stats": {"demo": False, "todaySeconds": 900, "weekSeconds": 4000, "sessions": 5,
+                      "days": [{"date": "2026-11-30", "seconds": 3100},
+                               {"date": "2026-12-01", "seconds": 900}]},
+            "settings": {"persona": ""}}
+
+        text = answer_context(dashboard, ()).snapshot
+        snapshot = json.loads(text.split("Clio snapshot when the question ended: ")[1])
+
+        self.assertEqual(snapshot["focus_seconds_this_block"], 840)
+        self.assertEqual(snapshot["timer_total_seconds"], 1500)
+        self.assertEqual(snapshot["round"], 2)
+        self.assertEqual(snapshot["sessions_this_week"], 5)
+        self.assertEqual(snapshot["focus_seconds_by_day_this_week"],
+                         {"2026-11-30": 3100, "2026-12-01": 900})
+
+    def test_demo_numbers_stay_out_of_the_snapshot(self):
+        dashboard = Mock()
+        dashboard.state.return_value = {
+            "timer": {"phase": "idle", "remainingSeconds": 0, "totalSeconds": 0,
+                      "round": 0, "learningSeconds": None},
+            "stats": {"demo": True, "todaySeconds": 5, "weekSeconds": 5, "sessions": 3,
+                      "days": [{"date": "2026-11-30", "seconds": 5}]},
+            "settings": {"persona": ""}}
+
+        text = answer_context(dashboard, ()).snapshot
+        snapshot = json.loads(text.split("Clio snapshot when the question ended: ")[1])
+
+        self.assertIsNone(snapshot["focus_seconds_this_block"])
+        self.assertEqual(snapshot["sessions_this_week"], 0)
+        self.assertEqual(snapshot["focus_seconds_by_day_this_week"], {"2026-11-30": 0})
 
     def test_reads_only_a_plain_key(self):
         with tempfile.TemporaryDirectory() as directory:

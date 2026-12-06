@@ -35,6 +35,9 @@ _Avoid_: Pomodoro
 **Pause**:
 Ein geplanter Abschnitt zwischen zwei **Lernblöcken**, in dem nichts als **Ablenkung** oder **Abwesenheit** zählt.
 
+**Pausen-Coaching**:
+Die Hinweise des **Companion** in einer **Pause**: ein Vorschlag zu Beginn, eine Vorwarnung vor dem Ende und einmal ein Anstupsen zum Aufstehen. Es ändert nichts an der **Lernzeit** und ist keine **Eskalationsstufe**.
+
 **Lernzeit**:
 Die Zeit aller **Lernblöcke** abzüglich **Ablenkung** und **Abwesenheit**. Sie wird nach dem Ausschlussprinzip bestimmt: Was nicht erkannt abgelenkt oder abwesend ist, zählt.
 _Avoid_: Produktive Zeit, Fokuszeit
