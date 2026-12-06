@@ -2,6 +2,8 @@
 
 Clio runs on a Raspberry Pi 5 (64-bit OS). Docker is no longer used. Set up the camera, the models and the Python environment first ([Pi setup](docs/pi-einrichtung.md)), then start everything with `scripts/clio.sh start` (details [below](#connect-the-raspberry-pi-companion)). Clio is a desk companion. A camera on the Raspberry Pi (Luxonis OAK-D Lite) watches whether you are working. Two displays show Clio's eyes, a red LED and a speaker back it up, and a microphone listens for "Hey Clio". Recognition runs on the Pi with MediaPipe; camera images never leave it ([ADR 0002](docs/adr/0002-kamerabilder-bleiben-auf-dem-pi.md), [ADR 0005](docs/adr/0005-oak-d-lite-statt-pi-kamera.md)). Terms such as Lernblock, Pause and Lernzeit are defined in [GLOSSARY.md](GLOSSARY.md).
 
+**Demo video:** [Watch the Clio demo on YouTube](https://youtu.be/6nLbWLNnyWg). The demo is in English.
+
 Open the dashboard at `http://127.0.0.1:8080`; from your own computer, use an SSH tunnel ([docs/starten.md](docs/starten.md)). The home page shows the current week's focus time, the timer, and a 3D model of Clio that you can turn with the mouse (it glides back after a second). The **Companion** tab controls face art, activation, silent mode, face tracking for the eyes, shooting mode, and the wake phrase, and lets you preview every eye state. **Stats** shows the daily breakdown, week by week. **Focus** runs and configures focus sessions and breaks.
 
 For development without a Pi, run `python -m clio.server` from the project directory. It needs no extra packages and uses the timer-based preview unless `CLIO_TRACKING=companion` is set. Spoken questions also need `pip install -r requirements-voice.txt`.
